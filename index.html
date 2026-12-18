@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en" data-mode="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>README You — Material You GitHub Profile Generator</title>
+  <meta name="description" content="Generate a GitHub profile README with dynamic Material You colors pulled from your avatar.">
+  <meta name="theme-color" content="#141218">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='20' fill='%23D0BCFF'/%3E%3Cpath d='M20 44V20h14a8 8 0 0 1 0 16h-6l10 8' fill='none' stroke='%23381E72' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400..900&family=Rubik:wght@300..800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-renderer="pixel">
+  <div class="backdrop" aria-hidden="true"></div>
+
+  <!-- ================= Top bar (illogical-impulse style) ================= -->
+  <header class="bar">
+    <div class="bar-group">
+      <a class="bar-logo" href="#top" title="README You"><span class="icon fill">auto_awesome</span></a>
+      <nav class="workspaces" id="workspaces" aria-label="Sections"></nav>
+    </div>
+    <div class="bar-group bar-center">
+      <span class="bar-title">README&nbsp;You</span>
+    </div>
+    <div class="bar-group">
+      <button class="icon-btn ripple" id="paletteBtn" title="Colors &amp; style"><span class="icon">palette</span></button>
+      <button class="icon-btn ripple" id="modeBtn" title="Toggle dark / light"><span class="icon">dark_mode</span></button>
+      <div class="bar-clock"><span id="clockTime">--:--</span><small id="clockDate"></small></div>
+    </div>
+  </header>
+
+  <!-- ================= Hero ================= -->
+  <section class="hero" id="top">
+    <div class="hero-card">
+      <div class="avatar-shape" id="avatarShape">
+        <div class="avatar-inner" id="avatarInner"><span class="icon fill">person</span></div>
+      </div>
+      <div class="hero-text">
+        <p class="eyebrow" id="heroEyebrow">GitHub profile README generator</p>
+        <h1 id="heroTitle">Your GitHub profile, <em>but Material&nbsp;You.</em></h1>
+        <p class="hero-sub" id="heroSub">Enter a username — we fetch your profile, pull a color scheme from your avatar, and build a README.md with cards that match it.</p>
+        <div class="hero-chips" id="heroChips"></div>
+        <form class="search" id="searchForm" autocomplete="off">
+          <span class="icon">search</span>
+          <span class="at">github.com/</span>
+          <input id="searchInput" name="username" placeholder="username" spellcheck="false" aria-label="GitHub username">
+          <button class="btn btn-filled btn-lg ripple" type="submit" id="searchBtn"><span class="icon">bolt</span><span>Generate</span></button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= Workspace ================= -->
+  <main class="layout">
+    <nav class="rail" id="rail" aria-label="Section navigation"></nav>
+
+    <div class="editor" id="editor">
+
+      <!-- Header -->
+      <section class="section" id="sec-header" data-section="header">
+        <header class="section-head">
+          <div class="section-icon"><span class="icon">waving_hand</span></div>
+          <div class="section-titles"><h2>Header</h2><p>Profile card, quote, banner &amp; bio</p></div>
+          <input type="checkbox" class="switch" data-bind="header.enabled" aria-label="Enable header">
+        </header>
+        <div class="section-body"><div class="section-inner"><div class="section-content">
+          <div class="grid-2">
+            <label class="field"><span class="field-label">Display name</span><input data-bind="name" placeholder="Your name"></label>
+            <label class="field"><span class="field-label">GitHub username</span><input data-bind="username" placeholder="octocat" spellcheck="false"></label>
+          </div>
+          <label class="field only-classic"><span class="field-label">Greeting · use {name}, {username}, {location}</span><input data-bind="header.greeting"></label>
+          <label class="field"><span class="field-label">Subtitle / bio</span><input data-bind="header.bio" placeholder="A short line about you"></label>
+          <label class="field only-pixel"><span class="field-label">Quote card text (leave empty to use bio)</span><input data-bind="header.quote" placeholder="Whatever you are, be a good one."></label>
+          <div class="list only-pixel">
+            <label class="list-item ripple">
+              <span class="icon">format_quote</span>
+              <span class="li-text"><b>Quote card</b><small>Expressive Material You quote widget with big marks</small></span>
+              <input type="checkbox" class="switch" data-bind="header.quoteEnabled">
+            </label>
+          </div>
+          <div class="list only-classic">
+            <label class="list-item ripple">
+              <span class="icon">waves</span>
+              <span class="li-text"><b>Wave banner</b><small>Animated capsule-render header &amp; footer</small></span>
+              <input type="checkbox" class="switch" data-bind="header.banner">
+            </label>
+            <label class="list-item ripple">
+              <span class="icon">keyboard</span>
+              <span class="li-text"><b>Typing animation</b><small>readme-typing-svg, one line per row below</small></span>
+              <input type="checkbox" class="switch" data-bind="header.typing">
+            </label>
+          </div>
+          <div class="grid-2 only-classic">
+            <label class="field field-select"><span class="field-label">Banner shape</span><select data-bind="header.bannerType" id="bannerSelect"></select></label>
+            <div></div>
+          </div>
+          <label class="field only-classic"><span class="field-label">Typing lines (one per line)</span><textarea data-bind="header.lines" rows="3"></textarea></label>
+        </div></div></div>
+      </section>
+
+      <!-- About -->
+      <section class="section" id="sec-about" data-section="about">
+        <header class="section-head">
+          <div class="section-icon"><span class="icon">person</span></div>
+          <div class="section-titles"><h2>About me</h2><p>A few bullet points — markdown works</p></div>
+          <input type="checkbox" class="switch" data-bind="about.enabled" aria-label="Enable about">
+        </header>
+        <div class="section-body"><div class="section-inner"><div class="section-content">
+          <label class="field"><span class="field-label">Heading</span><input data-bind="about.title"></label>
+          <label class="field"><span class="field-label">Bullets (one per line)</span><textarea data-bind="about.text" rows="6"></textarea></label>
+        </div></div></div>
+      </section>
+
+      <!-- Tech stack -->
+      <section class="section" id="sec-skills" data-section="skills">
+        <header class="section-head">
+          <div class="section-icon"><span class="icon">code_blocks</span></div>
+          <div class="section-titles"><h2>Tech stack</h2><p>Icons by skillicons.dev — drag selected chips to reorder</p></div>
+          <input type="checkbox" class="switch" data-bind="skills.enabled" aria-label="Enable tech stack">
+        </header>
+        <div class="section-body"><div class="section-inner"><div class="section-content">
+          <label class="field"><span class="field-label">Heading</span><input data-bind="skills.title"></label>
+          <div class="sub-label"><span>Selected</span><button class="btn btn-text ripple" id="skillsClear" type="button"><span class="icon">clear_all</span>Clear</button></div>
+          <div class="chips chips-selected" id="skillSelected"></div>
+          <label class="field field-icon"><span class="icon">search</span><span class="field-stack"><span class="field-label">Search skills</span><input id="skillSearch" placeholder="react, rust, docker…"></span></label>
+          <div class="chips chips-scroll" id="skillAll"></div>
+          <div class="slider-row only-classic">
+            <span class="icon">view_column</span>
+            <span class="li-text"><b>Icons per line</b></span>
+            <input type="range" min="4" max="16" step="1" data-bind="skills.perline" aria-label="Icons per line">
+            <output class="slider-value" data-out="skills.perline"></output>
+          </div>
+        </div></div></div>
+      </section>
+
+      <!-- Socials -->
+      <section class="section" id="sec-socials" data-section="socials">
+        <header class="section-head">
+          <div class="section-icon"><span class="icon">alternate_email</span></div>
+          <div class="section-titles"><h2>Socials</h2><p>shields.io badges — leave empty to hide</p></div>
+          <input type="checkbox" class="switch" data-bind="socials.enabled" aria-label="Enable socials">
+        </header>
+        <div class="section-body"><div class="section-inner"><div class="section-content">
+          <label class="field"><span class="field-label">Heading</span><input data-bind="socials.title"></label>
+          <div class="sub-label"><span>Badge color</span></div>
+          <div class="btn-group" data-seg="socials.colorMode">
+            <button type="button" data-value="material" class="ripple"><span class="icon">palette</span>Primary</button>
+            <button type="button" data-value="tonal" class="ripple"><span class="icon">gradient</span>Tonal</button>
+            <button type="button" data-value="brand" class="ripple"><span class="icon">verified</span>Brand</button>
+          </div>
+          <div class="list only-pixel">
+            <label class="list-item ripple">
+              <span class="icon">widgets</span>
+              <span class="li-text"><b>Icon-only shape tiles</b><small>Render links as cookie, octagon &amp; clover icon tiles</small></span>
+              <input type="checkbox" class="switch" data-bind="socials.compact">
+            </label>
+          </div>
+          <label class="field field-select only-classic"><span class="field-label">Badge style</span>
+            <select data-bind="socials.style">
+              <option value="for-the-badge">for-the-badge</option>
+              <option value="flat">flat</option>
+              <option value="flat-square">flat-square</option>
+              <option value="plastic">plastic</option>
+              <option value="social">social</option>
+            </select>
+          </label>
+          <div class="grid-2" id="socialFields"></div>
+        </div></div></div>
+      </section>
+
+      <!-- Stats -->
+      <section class="section" id="sec-stats" data-section="stats">
+        <header class="section-head">
+          <div class="section-icon"><span class="icon">monitoring</span></div>
+          <div class="section-titles"><h2>GitHub stats</h2><p>Cards tinted with your Material palette</p></div>
+          <input type="checkbox" class="switch" data-bind="stats.enabled" aria-label="Enable stats">
+        </header>
+        <div class="section-body"><div class="section-inner"><div class="section-content">
+          <label class="field"><span class="field-label">Heading</span><input data-bind="stats.title"></label>
+          <div class="list">
+            <label class="list-item ripple"><span class="icon">query_stats</span><span class="li-text"><b>Stats card</b><small>Stars, commits, PRs, issues &amp; rank</small></span><input type="checkbox" class="switch" data-bind="stats.card"></label>
+            <label class="list-item ripple"><span class="icon">donut_large</span><span class="li-text"><b>Top languages</b><small>Compact language breakdown</small></span><input type="checkbox" class="switch" data-bind="stats.langs"></label>
+            <label class="list-item ripple"><span class="icon">local_fire_department</span><span class="li-text"><b>Streak</b><small>Current &amp; longest contribution streak</small></span><input type="checkbox" class="switch" data-bind="stats.streak"></label>
+            <label class="list-item ripple"><span class="icon">show_chart</span><span class="li-text"><b>Activity graph</b><small>Contribution dot heatmap / activity pulse</small></span><input type="checkbox" class="switch" data-bind="stats.graph"></label>
+            <label class="list-item ripple only-classic"><span class="icon">trophy</span><span class="li-text"><b>Trophies</b><small>github-profile-trophy</small></span><input type="checkbox" class="switch" data-bind="stats.trophy"></label>
+            <label class="list-item ripple only-classic"><span class="icon">commit</span><span class="li-text"><b>Count all commits</b><small>Not only the last year</small></span><input type="checkbox" class="switch" data-bind="stats.allCommits"></label>
+          </div>
+          <p class="info-banner only-pixel"><span class="icon">key</span><span>Optional: add <code>GITHUB_TOKEN</code> in Vercel environment variables to unlock live commits, PRs, streak &amp; heatmap. Without it, widgets show live public stats.</span></p>
+          <label class="field field-icon only-classic"><span class="icon">dns</span><span class="field-stack"><span class="field-label">github-readme-stats instance (self-host if the public one is rate-limited)</span><input data-bind="stats.base" spellcheck="false"></span></label>
+        </div></div></div>
+      </section>
+
+      <!-- Projects -->
+      <section class="section" id="sec-repos" data-section="repos">
+        <header class="section-head">
+          <div class="section-icon"><span class="icon">folder_special</span></div>
+          <div class="section-titles"><h2>Featured projects</h2><p>Pick up to 6 repositories to pin</p></div>
+          <input type="checkbox" class="switch" data-bind="repos.enabled" aria-label="Enable projects">
+        </header>
+        <div class="section-body"><div class="section-inner"><div class="section-content">
+          <label class="field"><span class="field-label">Heading</span><input data-bind="repos.title"></label>
+          <div class="chips" id="repoList"></div>
+          <form class="inline-add" id="repoAddForm">
+            <label class="field field-icon"><span class="icon">add_link</span><span class="field-stack"><span class="field-label">Add repository by name</span><input id="repoAddInput" placeholder="my-dotfiles" spellcheck="false"></span></label>
+            <button class="btn btn-tonal ripple" type="submit"><span class="icon">add</span>Add</button>
+          </form>
+        </div></div></div>
+      </section>
+
+      <!-- Footer / extras -->
+      <section class="section" id="sec-extras" data-section="extras">
+        <header class="section-head">
+          <div class="section-icon"><span class="icon">auto_awesome</span></div>
+          <div class="section-titles"><h2>Footer</h2><p>Visitor counter, closing line &amp; wave</p></div>
+          <input type="checkbox" class="switch" data-bind="extras.enabled" aria-label="Enable footer">
+        </header>
+        <div class="section-body"><div class="section-inner"><div class="section-content">
+          <div class="list">
+            <label class="list-item ripple"><span class="icon">visibility</span><span class="li-text"><b>Profile view counter</b><small>komarev.com badge</small></span><input type="checkbox" class="switch" data-bind="extras.visitor"></label>
+            <label class="list-item ripple"><span class="icon">waves</span><span class="li-text"><b>Footer wave</b><small>Matches the header banner shape</small></span><input type="checkbox" class="switch" data-bind="extras.footerWave"></label>
+          </div>
+          <label class="field"><span class="field-label">Closing line</span><input data-bind="extras.footerText"></label>
+        </div></div></div>
+      </section>
+
+      <!-- Style -->
+      <section class="section" id="sec-style" data-section="style">
+        <header class="section-head">
+          <div class="section-icon"><span class="icon">palette</span></div>
+          <div class="section-titles"><h2>Wallpaper &amp; style</h2><p>Dynamic color — like matugen for your README</p></div>
+        </header>
+        <div class="section-body"><div class="section-inner"><div class="section-content">
+          <div class="grid-2">
+            <div>
+              <div class="sub-label"><span>Widget engine</span></div>
+              <div class="btn-group" data-seg="style.renderer">
+                <button type="button" data-value="pixel" class="ripple"><span class="icon">widgets</span>Pixel SVG</button>
+                <button type="button" data-value="classic" class="ripple"><span class="icon">dashboard</span>Classic</button>
+              </div>
+            </div>
+            <div class="only-pixel">
+              <div class="sub-label"><span>Layout</span></div>
+              <div class="btn-group" data-seg="style.layout">
+                <button type="button" data-value="bento" class="ripple"><span class="icon">grid_view</span>Bento</button>
+                <button type="button" data-value="modular" class="ripple"><span class="icon">view_agenda</span>Modular</button>
+              </div>
+            </div>
+          </div>
+          <div class="list">
+            <label class="list-item ripple"><span class="icon">face_retouching_natural</span><span class="li-text"><b>Colors from avatar</b><small>Extract a seed color from your GitHub avatar</small></span><input type="checkbox" class="switch" data-bind="style.fromAvatar"></label>
+            <label class="list-item ripple only-pixel"><span class="icon">wallpaper</span><span class="li-text"><b>Wallpaper frame</b><small>Wrap the bento in a tinted Pixel-style canvas</small></span><input type="checkbox" class="switch" data-bind="style.frame"></label>
+            <label class="list-item ripple only-pixel"><span class="icon">animation</span><span class="li-text"><b>Animate widgets</b><small>Subtle spinning cookie &amp; flowing wavy progress bars</small></span><input type="checkbox" class="switch" data-bind="style.animate"></label>
+          </div>
+          <div class="seed-row">
+            <label class="seed-picker" title="Custom seed color"><input type="color" data-bind="style.seed" aria-label="Seed color"></label>
+            <div class="swatches" id="swatches"></div>
+          </div>
+          <div class="sub-label"><span>Scheme variant</span></div>
+          <div class="chips" data-seg="style.variant">
+            <button type="button" class="chip ripple" data-value="tonalSpot"><span class="icon">blur_on</span>Tonal spot</button>
+            <button type="button" class="chip ripple" data-value="vibrant"><span class="icon">flare</span>Vibrant</button>
+            <button type="button" class="chip ripple" data-value="expressive"><span class="icon">interests</span>Expressive</button>
+            <button type="button" class="chip ripple" data-value="fidelity"><span class="icon">colorize</span>Fidelity</button>
+            <button type="button" class="chip ripple" data-value="monochrome"><span class="icon">contrast</span>Monochrome</button>
+          </div>
+          <div class="grid-2">
+            <div>
+              <div class="sub-label"><span>App theme</span></div>
+              <div class="btn-group" data-seg="style.mode">
+                <button type="button" data-value="dark" class="ripple"><span class="icon">dark_mode</span>Dark</button>
+                <button type="button" data-value="light" class="ripple"><span class="icon">light_mode</span>Light</button>
+              </div>
+            </div>
+            <div>
+              <div class="sub-label"><span>README cards</span></div>
+              <div class="btn-group" data-seg="style.assetMode">
+                <button type="button" data-value="dark" class="ripple"><span class="icon">dark_mode</span>Dark</button>
+                <button type="button" data-value="light" class="ripple"><span class="icon">light_mode</span>Light</button>
+                <button type="button" data-value="auto" class="ripple only-pixel"><span class="icon">contrast</span>Auto</button>
+              </div>
+            </div>
+          </div>
+          <div class="grid-2">
+            <label class="field field-select only-classic"><span class="field-label">Card theme</span><select data-bind="style.cardTheme" id="cardThemeSelect"></select></label>
+            <label class="field field-icon only-pixel"><span class="icon">cloud_upload</span><span class="field-stack"><span class="field-label">Vercel API URL (used inside README.md)</span><input data-bind="style.apiBase" id="apiBaseInput" placeholder="https://your-readme-you.vercel.app" spellcheck="false"></span></label>
+            <div>
+              <div class="sub-label"><span>Alignment</span></div>
+              <div class="btn-group" data-seg="style.align">
+                <button type="button" data-value="center" class="ripple"><span class="icon">format_align_center</span>Center</button>
+                <button type="button" data-value="left" class="ripple"><span class="icon">format_align_left</span>Left</button>
+              </div>
+            </div>
+          </div>
+          <div class="sub-label"><span>Generated palette · click to copy</span></div>
+          <div class="palette" id="palette"></div>
+          <div class="danger-row">
+            <button type="button" class="btn btn-outlined ripple" id="resetBtn"><span class="icon">restart_alt</span>Reset everything</button>
+          </div>
+        </div></div></div>
+      </section>
+    </div>
+
+    <!-- Preview -->
+    <aside class="preview" id="preview">
+      <div class="preview-head">
+        <div class="btn-group tabs" data-tab-group>
+          <button type="button" class="ripple selected" data-tab="preview"><span class="icon">visibility</span>Preview</button>
+          <button type="button" class="ripple" data-tab="code"><span class="icon">code</span>Markdown</button>
+        </div>
+        <span class="spacer"></span>
+        <button class="icon-btn ripple" id="copyBtn" title="Copy markdown"><span class="icon">content_copy</span></button>
+        <button class="btn btn-filled ripple" id="downloadBtn"><span class="icon">download</span><span class="hide-sm">README.md</span></button>
+      </div>
+      <div class="preview-body">
+        <div class="deploy-note only-pixel" id="deployNote" hidden>
+          <span class="icon">rocket_launch</span>
+          <span id="deployNoteText">Deploy this repo to Vercel, then paste your URL in <b>Style → Vercel API URL</b> so GitHub can load the live SVGs.</span>
+          <button type="button" class="btn btn-text ripple" id="deployJump">Set URL</button>
+        </div>
+        <div class="gh" id="ghBox" data-theme="dark" data-view="preview">
+          <div class="gh-head">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v12.5A1.75 1.75 0 0 1 14.25 16H1.75A1.75 1.75 0 0 1 0 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25V1.75a.25.25 0 0 0-.25-.25Zm7.47 3.97a.75.75 0 0 1 1.06 0l2 2a.75.75 0 0 1 0 1.06l-2 2a.75.75 0 1 1-1.06-1.06L10.69 8 9.22 6.53a.75.75 0 0 1 0-1.06ZM6.78 6.53 5.31 8l1.47 1.47a.75.75 0 0 1-1.06 1.06l-2-2a.75.75 0 0 1 0-1.06l2-2a.75.75 0 0 1 1.06 1.06Z"/></svg>
+            <span><b id="ghUser">username</b> / README.md</span>
+          </div>
+          <article class="md" id="mdPreview"></article>
+          <pre class="code" id="mdCode"></pre>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <button class="fab ripple" id="fab" title="Jump to preview"><span class="icon">visibility</span><span>Preview</span></button>
+  <div class="snackbar" id="snackbar" role="status" aria-live="polite"><span class="icon" id="snackIcon">info</span><span id="snackText"></span></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+  <script src="js/color.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/widgets.js"></script>
+  <script src="js/generator.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
