@@ -1317,9 +1317,9 @@
     return out.join('');
   }
 
-  /** Tech stack card (840 x auto) — Material You monochrome official logos!
+  /** Tech stack card (240..840 x auto, optional minH) — Material You monochrome official logos!
       stackStyle: 'pills' | 'tiles' | 'icons' · stackShape: 'mix' | <shape> */
-  function blockStack(w, title, skills, opts, P) {
+  function blockStack(w, title, skills, opts, P, minH = 0) {
     const heading = stripLeadEmoji(stripMd(title)) || 'Tech stack';
     const list = (skills || []).filter(Boolean).slice(0, 32);
     const style = ['pills', 'tiles', 'icons'].includes(opts.stackStyle) ? opts.stackStyle : 'pills';
@@ -1329,22 +1329,25 @@
     const accCol = [P.a1, P.a2, P.a3, P.a4, P.a5];
     const mixShapes = ['cookie', 'hexagon', 'squircle', 'clover', 'circle', 'arch', 'pentagon', 'octagon', 'gem'];
     const pickShape = i => (shapeOpt === 'mix' ? mixShapes[i % mixShapes.length] : normShape(shapeOpt, 'squircle'));
+    const padX = w <= 320 ? 20 : 28;
+    const topY = 62;
 
     const items = [];
-    let h = 128;
+    let natH = 124;
+    let contentH = 0;
 
     if (style === 'tiles' || style === 'icons') {
       const isTiles = style === 'tiles';
       const tileR = isTiles ? 26 : 24;
       const cellW = isTiles ? 78 : 62;
       const cellH = isTiles ? 80 : 60;
-      const padX = 28;
       const cols = Math.max(1, Math.floor((w - padX * 2) / cellW));
-      const startX = padX + ((w - padX * 2) - cols * cellW) / 2;
+      const rowCols = list.length > 0 && list.length < cols ? list.length : cols;
+      const startX = padX + ((w - padX * 2) - rowCols * cellW) / 2;
       list.forEach((id, i) => {
         const col = i % cols, row = Math.floor(i / cols);
         const cx = startX + col * cellW + cellW / 2;
-        const cy = 62 + row * cellH + tileR + 4;
+        const cy = topY + row * cellH + tileR + 4;
         const sh = pickShape(i);
         const bg = chipBg[i % chipBg.length], fg = accCol[i % accCol.length];
         items.push(`<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)})">${shapeEl(sh, tileR, bg)}${drawLogo(id, 0, 0, isTiles ? 24 : 22, fg, opts.logos)}</g>`);
@@ -1354,29 +1357,36 @@
         }
       });
       const rows = Math.max(1, Math.ceil(list.length / cols));
-      h = Math.max(132, 62 + rows * cellH + 22);
+      contentH = rows * cellH;
+      natH = Math.max(132, topY + contentH + 22);
     } else {
       // 'pills' with monochrome Material You logo inside tiny shape badge
-      const startX = 28, maxX = w - 28, gapX = 8, gapY = 8, ch = 38;
-      let cx = startX, cy = 62;
+      const startX = padX, maxX = w - padX, maxPillW = Math.max(88, maxX - startX), gapX = 8, gapY = 8, ch = 38;
+      let cx = startX, cy = topY;
       list.forEach((id, i) => {
-        const label = SKILL_LABEL[id] || id;
+        const rawLabel = SKILL_LABEL[id] || id;
+        const label = truncate(rawLabel, maxPillW - 56, 12.5);
         const tw = measure(label, 12.5);
-        const cw = Math.round(40 + tw + 16);
+        const cw = Math.min(maxPillW, Math.round(40 + tw + 16));
         if (cx + cw > maxX && cx > startX) { cx = startX; cy += ch + gapY; }
         const bg = chipBg[i % chipBg.length], fg = chipFg[i % chipFg.length], ac = accCol[i % accCol.length];
         items.push(`<g transform="translate(${cx},${cy})"><rect width="${cw}" height="${ch}" rx="${ch / 2}" fill="${bg}"/><g transform="translate(20,${ch / 2})">${drawLogo(id, 0, 0, 17, ac, opts.logos)}</g><text x="38" y="${ch / 2 + 4.3}" font-family="${FONT_UI}" font-size="12.5" font-weight="600" fill="${fg}">${esc(label)}</text></g>`);
         cx += cw + gapX;
       });
-      h = Math.max(124, cy + ch + 26);
+      contentH = list.length ? (cy + ch - topY) : ch;
+      natH = Math.max(124, topY + contentH + 24);
     }
 
+    const h = Math.max(natH, clamp(Number(minH) || 0, 0, 480));
+    const dy = list.length ? Math.max(0, (h - topY - 22 - contentH) / 2) : 0;
+    const bodyItems = dy > 1 ? `<g transform="translate(0,${dy.toFixed(1)})">${items.join('')}</g>` : items.join('');
     const countPill = pillChip(0, 0, 26, `${list.length} tools`, P.cardAlt, P.muted);
+    const titleMax = Math.max(60, w - padX * 2 - countPill.w - 10);
     const out = [
       `<rect width="${w}" height="${h}" rx="32" fill="${P.card}"/>`,
-      `<text x="28" y="40" font-family="${FONT_DISP}" font-size="17" font-weight="800" fill="${P.a1}">${esc(heading)}</text>`,
-      `<g transform="translate(${w - countPill.w - 26},20)">${countPill.svg}</g>`,
-      ...items,
+      `<text x="${padX}" y="40" font-family="${FONT_DISP}" font-size="17" font-weight="800" fill="${P.a1}">${esc(truncate(heading, titleMax, 17))}</text>`,
+      `<g transform="translate(${w - countPill.w - Math.max(18, padX - 2)},20)">${countPill.svg}</g>`,
+      bodyItems,
     ];
     return { svg: out.join(''), h };
   }
@@ -1385,10 +1395,13 @@
      PUBLIC RENDERERS
      ========================================================================== */
 
-  /* ---------------- 12-column Bento layout packer ---------------- */
+  /* ---------------- 12-column universal & Bento layout packer ---------------- */
   const BENTO_IDS = ['hero', 'side', 'langs', 'stats', 'activity', 'quote', 'about'];
   const ID_TO_CODE = { hero: 'h', side: 'r', langs: 'l', stats: 's', activity: 'a', quote: 'q', about: 'b' };
   const CODE_TO_ID = Object.fromEntries(Object.entries(ID_TO_CODE).map(([k, v]) => [v, k]));
+  const FULL_IDS = [...BENTO_IDS, 'images', 'stack', 'repos', 'socials', 'footer'];
+  const FULL_TO_CODE = { ...ID_TO_CODE, images: 'i', stack: 't', repos: 'p', socials: 'o', footer: 'f' };
+  const CODE_TO_FULL = Object.fromEntries(Object.entries(FULL_TO_CODE).map(([k, v]) => [v, k]));
   const SIZE_SPAN = { s: 4, m: 6, l: 12 };
   const DEFAULT_BENTO = [
     { id: 'hero', size: 'm' },
@@ -1399,37 +1412,55 @@
     { id: 'quote', size: 's' },
     { id: 'about', size: 'm' },
   ];
+  const DEFAULT_FULL = [
+    ...DEFAULT_BENTO,
+    { id: 'images', size: 's' },
+    { id: 'stack', size: 'm' },
+    { id: 'repos', size: 'l' },
+    { id: 'socials', size: 'l' },
+    { id: 'footer', size: 'l' },
+  ];
 
-  function parseBentoLayout(input) {
+  function parseLayoutList(input, allowedIds, codeMap, defaults, strict = false) {
+    const seen = new Set();
+    const out = [];
     if (Array.isArray(input) && input.length) {
-      const seen = new Set();
-      const out = [];
       for (const it of input) {
-        if (!it || !BENTO_IDS.includes(it.id) || seen.has(it.id)) continue;
+        if (!it || !allowedIds.includes(it.id) || seen.has(it.id)) continue;
         seen.add(it.id);
         out.push({ id: it.id, size: SIZE_SPAN[it.size] ? it.size : 'm' });
       }
-      for (const d of DEFAULT_BENTO) if (!seen.has(d.id)) out.push({ ...d });
+      if (!strict) for (const d of defaults) if (!seen.has(d.id)) out.push({ ...d });
       return out;
     }
     if (typeof input === 'string' && input.trim()) {
-      const seen = new Set();
-      const out = [];
       for (const tok of input.split(',')) {
         const [rawId, rawSz] = tok.trim().toLowerCase().split(':');
-        const id = CODE_TO_ID[rawId] || (BENTO_IDS.includes(rawId) ? rawId : null);
+        const id = codeMap[rawId] || (allowedIds.includes(rawId) ? rawId : null);
         if (!id || seen.has(id)) continue;
         seen.add(id);
         out.push({ id, size: SIZE_SPAN[rawSz] ? rawSz : 'm' });
       }
-      for (const d of DEFAULT_BENTO) if (!seen.has(d.id)) out.push({ ...d });
+      if (!strict) for (const d of defaults) if (!seen.has(d.id)) out.push({ ...d });
       return out;
     }
-    return DEFAULT_BENTO.map(d => ({ ...d }));
+    return strict ? [] : defaults.map(d => ({ ...d }));
   }
 
-  function serializeBentoLayout(list) {
-    return parseBentoLayout(list).map(it => `${ID_TO_CODE[it.id]}:${it.size}`).join(',');
+  function parseBentoLayout(input, strict = false) {
+    return parseLayoutList(input, BENTO_IDS, CODE_TO_ID, DEFAULT_BENTO, strict);
+  }
+
+  function serializeBentoLayout(list, strict = false) {
+    return parseBentoLayout(list, strict).map(it => `${ID_TO_CODE[it.id]}:${it.size}`).join(',');
+  }
+
+  function parseFullLayout(input, strict = false) {
+    return parseLayoutList(input, FULL_IDS, CODE_TO_FULL, DEFAULT_FULL, strict);
+  }
+
+  function serializeFullLayout(list, strict = false) {
+    return parseFullLayout(list, strict).map(it => `${FULL_TO_CODE[it.id]}:${it.size}`).join(',');
   }
 
   function preferredTileHeight(id, w, showStreak, showGraph) {
@@ -1446,8 +1477,7 @@
     return 224;
   }
 
-  function packBentoRows(layout, hideSet, W = 840, gap = 12, showStreak = true, showGraph = true) {
-    const items = parseBentoLayout(layout).filter(it => !hideSet.has(it.id));
+  function packGridRows(items, W = 840, gap = 12) {
     const rawRows = [];
     let cur = [], sum = 0;
     for (const it of items) {
@@ -1459,13 +1489,25 @@
     if (cur.length) rawRows.push({ items: cur, sum });
 
     const rows = [];
-    let y = 0;
     const colUnit = (W - gap * 11) / 12;
     for (const rr of rawRows) {
       const spans = rr.items.map(it => Math.floor((it.base * 12) / rr.sum));
       let rem = 12 - spans.reduce((a, b) => a + b, 0);
-      const order = rr.items.map((it, i) => ({ i, frac: (it.base * 12) / rr.sum - spans[i] })).sort((a, b) => b.frac - a.frac);
-      for (let k = 0; k < rem; k++) spans[order[k % order.length].i]++;
+      // Keep compact side/images at 4 cols (272px) beside hero/stack at 8 cols (556px)
+      if (rr.items.length === 2 && rr.sum === 10) {
+        const iSmall = rr.items[0].base === 4 ? 0 : 1;
+        const iMed = 1 - iSmall;
+        if ((rr.items[iSmall].id === 'side' || rr.items[iSmall].id === 'images')
+          && (rr.items[iMed].id === 'hero' || rr.items[iMed].id === 'stack')) {
+          spans[iSmall] = 4;
+          spans[iMed] = 8;
+          rem = 0;
+        }
+      }
+      if (rem > 0) {
+        const order = rr.items.map((it, i) => ({ i, frac: (it.base * 12) / rr.sum - spans[i] })).sort((a, b) => b.frac - a.frac);
+        for (let k = 0; k < rem; k++) spans[order[k % order.length].i]++;
+      }
       let x = 0;
       const placed = rr.items.map((it, i) => {
         const span = spans[i];
@@ -1474,8 +1516,19 @@
         x += w + gap;
         return entry;
       });
-      const h = Math.max(...placed.map(p => preferredTileHeight(p.id, p.w, showStreak, showGraph)));
-      rows.push({ y, h, items: placed });
+      rows.push({ items: placed });
+    }
+    return rows;
+  }
+
+  function packBentoRows(layout, hideSet, W = 840, gap = 12, showStreak = true, showGraph = true, strict = false) {
+    const items = parseBentoLayout(layout, strict).filter(it => !hideSet.has(it.id));
+    const grid = packGridRows(items, W, gap);
+    const rows = [];
+    let y = 0;
+    for (const gr of grid) {
+      const h = Math.max(...gr.items.map(p => preferredTileHeight(p.id, p.w, showStreak, showGraph)));
+      rows.push({ y, h, items: gr.items });
       y += h + gap;
     }
     return { rows, totalH: Math.max(120, y - gap) };
@@ -1513,7 +1566,8 @@
     if (!showStreak && !showGraph) hide.add('activity');
 
     const W = 840, gap = 12;
-    const packed = packBentoRows(opts.layout || opts.ly, hide, W, gap, showStreak, showGraph);
+    const strict = opts.only === true || opts.only === '1';
+    const packed = packBentoRows(opts.layout || opts.ly, hide, W, gap, showStreak, showGraph, strict);
     if (!packed.rows.length) return renderHero(data, opts);
     const parts = [];
     for (const row of packed.rows) {
@@ -1526,49 +1580,59 @@
 
   function renderHero(data, opts = {}) {
     const { P, anim } = themeFrom(opts);
-    return wrapSvg(840, 210, `${data.name || data.login} header`, blockProfile(840, 210, data, opts, P, anim), { anim, P });
+    const w = clamp(Number(opts.w) || 840, 240, 840);
+    const h = clamp(Number(opts.h) || (w > 620 ? 210 : 224), 140, 420);
+    return wrapSvg(w, h, `${data.name || data.login} header`, blockProfile(w, h, data, opts, P, anim), { anim, P });
   }
 
   function renderStats(data, opts = {}) {
     const { P, anim, digits } = themeFrom(opts);
-    const w = clamp(Number(opts.w) || 414, 340, 840);
-    return wrapSvg(w, 224, `${data.login} GitHub stats`, blockStats(w, 224, data, opts, P, anim, digits), { anim, P });
+    const w = clamp(Number(opts.w) || 414, 240, 840);
+    const h = clamp(Number(opts.h) || (w > 620 ? 156 : 224), 130, 420);
+    return wrapSvg(w, h, `${data.login} GitHub stats`, blockStats(w, h, data, opts, P, anim, digits), { anim, P });
   }
 
   function renderLangs(data, opts = {}) {
     const { P, anim, digits } = themeFrom(opts);
-    const w = clamp(Number(opts.w) || 414, 340, 840);
-    return wrapSvg(w, 224, `${data.login} top languages`, blockLangs(w, 224, data, opts, P, anim, digits), { anim, P });
+    const w = clamp(Number(opts.w) || 414, 240, 840);
+    const h = clamp(Number(opts.h) || (w > 620 ? 204 : 224), 140, 420);
+    return wrapSvg(w, h, `${data.login} top languages`, blockLangs(w, h, data, opts, P, anim, digits), { anim, P });
   }
 
   function renderStreak(data, opts = {}) {
     const { P, anim, digits } = themeFrom(opts);
+    const w = clamp(Number(opts.w) || 840, 240, 840);
     const hide = new Set(String(opts.hide || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
     const showStreak = opts.showStreak !== false && !hide.has('streak');
     const showGraph = opts.showGraph !== false && !hide.has('graph');
-    const act = blockActivity(840, data, { ...opts, showStreak, showGraph }, P, anim, digits);
-    return wrapSvg(840, act.h || 124, `${data.login} activity and streak`, act.svg, { anim, P });
+    const targetH = Number(opts.h) ? clamp(Number(opts.h), 120, 420) : undefined;
+    const act = blockActivity(w, data, { ...opts, showStreak, showGraph }, P, anim, digits, targetH);
+    return wrapSvg(w, act.h || 124, `${data.login} activity and streak`, act.svg, { anim, P });
   }
 
   function renderQuote(data, opts = {}) {
     const { P, anim } = themeFrom(opts);
-    const w = clamp(Number(opts.w) || 414, 260, 840);
+    const w = clamp(Number(opts.w) || 414, 240, 840);
+    const h = clamp(Number(opts.h) || (w > 620 ? 132 : 204), 120, 420);
     const text = opts.quote || data.bio || 'Whatever you are, be a good one.';
-    return wrapSvg(w, 204, 'Quote', blockQuote(w, 204, text, data.login, P), { anim, P });
+    return wrapSvg(w, h, 'Quote', blockQuote(w, h, text, data.login, P), { anim, P });
   }
 
   function renderAbout(data, opts = {}) {
     const { P, anim } = themeFrom(opts);
-    const w = clamp(Number(opts.w) || 414, 260, 840);
+    const w = clamp(Number(opts.w) || 414, 240, 840);
+    const h = clamp(Number(opts.h) || (w > 620 ? 146 : 204), 120, 420);
     const items = Array.isArray(opts.about) ? opts.about : String(opts.about || '').split(/\||\n/).filter(Boolean);
-    return wrapSvg(w, 204, opts.aboutTitle || 'About', blockAbout(w, 204, opts.aboutTitle || 'About', items, opts, P), { anim, P });
+    return wrapSvg(w, h, opts.aboutTitle || 'About', blockAbout(w, h, opts.aboutTitle || 'About', items, opts, P), { anim, P });
   }
 
   function renderStack(opts = {}) {
     const { P, anim } = themeFrom(opts);
+    const w = clamp(Number(opts.w) || 840, 240, 840);
+    const minH = Number(opts.h) ? clamp(Number(opts.h), 0, 480) : 0;
     const skills = Array.isArray(opts.skills) ? opts.skills : String(opts.skills || '').split(',').map(s => s.trim()).filter(Boolean);
-    const { svg, h } = blockStack(840, opts.title || 'Tech stack', skills, opts, P);
-    return wrapSvg(840, h, opts.title || 'Tech stack', svg, { anim, P });
+    const { svg, h } = blockStack(w, opts.title || 'Tech stack', skills, opts, P, minH);
+    return wrapSvg(w, h, opts.title || 'Tech stack', svg, { anim, P });
   }
 
   function renderRepo(repo, opts = {}) {
@@ -1641,14 +1705,15 @@
 
   function renderFooter(opts = {}) {
     const { P, anim } = themeFrom(opts);
-    const w = 840, h = 48;
+    const w = clamp(Number(opts.w) || 840, 240, 840), h = 48;
     const showWave = opts.wave !== false && opts.wave !== '0';
-    const id = uid(`ft-${opts.text || ''}-${P.card}`);
-    const text = truncate(stripMd(opts.text) || 'Thanks for stopping by', 480, 14);
-    const textW = Math.min(500, Math.max(80, measure(text, 14) + 32));
-    const sideW = Math.max(36, (w - textW) / 2 - 18);
+    const id = uid(`ft-${opts.text || ''}-${w}-${P.card}`);
+    const textMax = Math.max(100, Math.min(480, w - (showWave ? 120 : 40)));
+    const text = truncate(stripMd(opts.text) || 'Thanks for stopping by', textMax, 14);
+    const textW = Math.min(textMax + 20, Math.max(70, measure(text, 14) + 32));
+    const sideW = Math.max(0, (w - textW) / 2 - 18);
     const parts = [];
-    if (showWave) {
+    if (showWave && sideW >= 24) {
       parts.push(wavyProgress(10, h / 2, sideW, 1, P, id + 'l', anim, { amp: 3.2, strokeWidth: 2.6, thumb: false, color: P.a1 }));
       parts.push(wavyProgress(w / 2 + textW / 2 + 8, h / 2, sideW, 1, P, id + 'r', anim, { amp: 3.2, strokeWidth: 2.6, thumb: false, color: P.a3 }));
     }
@@ -1750,7 +1815,9 @@
     renderBento, renderTile, renderHero, renderStats, renderLangs, renderStreak,
     renderQuote, renderAbout, renderStack, renderRepo, renderSocial,
     renderFooter, renderImage, renderError,
-    DEFAULT_BENTO, parseBentoLayout, serializeBentoLayout, packBentoRows,
+    BENTO_IDS, FULL_IDS, DEFAULT_BENTO, DEFAULT_FULL,
+    parseBentoLayout, serializeBentoLayout, parseFullLayout, serializeFullLayout,
+    packGridRows, packBentoRows, preferredTileHeight,
     SHAPES, shapePath, langToId, normSeed, normVariant,
   };
   global.Widgets = api;

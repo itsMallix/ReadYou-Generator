@@ -88,6 +88,8 @@ module.exports = async function handler(req, res) {
         ...theme, title: cap(q.title, 48), skills: skillStr,
         stackStyle: cap(q.st || q.stackStyle, 12),
         stackShape: cap(q.sh || q.stackShape, 16),
+        w: cap(q.width || q.cw, 6),
+        h: cap(q.height || q.ch, 6),
         logos,
       }), 200, CACHE_STATIC);
     }
@@ -102,17 +104,17 @@ module.exports = async function handler(req, res) {
       }), 200, CACHE_STATIC);
     }
     if (widget === 'footer') {
-      return sendSvg(res, Widgets.renderFooter({ ...theme, text: cap(q.text, 120), wave: q.wave !== '0' }), 200, CACHE_STATIC);
+      return sendSvg(res, Widgets.renderFooter({ ...theme, text: cap(q.text, 120), wave: q.wave !== '0', w: cap(q.width || q.cw, 6) }), 200, CACHE_STATIC);
     }
     if (widget === 'about' && !q.u) {
       return sendSvg(res, Widgets.renderAbout({ login: '' }, {
-        ...theme, w: cap(q.width || q.cw, 6), aboutTitle: cap(q.title, 48), about: cap(q.about, 600),
+        ...theme, w: cap(q.width || q.cw, 6), h: cap(q.height || q.ch, 6), aboutTitle: cap(q.title, 48), about: cap(q.about, 600),
         bullet: cap(q.bl || q.bullet, 12),
       }), 200, CACHE_STATIC);
     }
     if (widget === 'quote' && !q.u) {
       return sendSvg(res, Widgets.renderQuote({ login: '' }, {
-        ...theme, w: cap(q.width || q.cw, 6), quote: cap(q.quote || q.text, 240),
+        ...theme, w: cap(q.width || q.cw, 6), h: cap(q.height || q.ch, 6), quote: cap(q.quote || q.text, 240),
       }), 200, CACHE_STATIC);
     }
     if (widget === 'health') {
@@ -152,14 +154,14 @@ module.exports = async function handler(req, res) {
             following: d.following,
             created_at: d.createdAt || null,
           },
-          repos: (d.topRepos || []).map(r => ({
+          repos: (d.allRepos || d.topRepos || []).map(r => ({
             name: r.name,
             stargazers_count: r.stars || 0,
             forks_count: r.forks || 0,
             description: r.description || '',
             language: r.language || '',
             fork: false,
-            pushed_at: null,
+            pushed_at: r.pushedAt || null,
           })),
           stats: {
             stars: d.stars,
@@ -182,7 +184,7 @@ module.exports = async function handler(req, res) {
     }
 
     // Widgets that require a GitHub username
-    const USER_WIDGETS = new Set(['bento', 'hero', 'stats', 'langs', 'streak', 'graph', 'quote', 'about', 'repo']);
+    const USER_WIDGETS = new Set(['bento', 'hero', 'side', 'stats', 'langs', 'streak', 'graph', 'quote', 'about', 'repo']);
     if (!USER_WIDGETS.has(widget)) {
       return sendSvg(res, Widgets.renderError(`Unknown widget "${cap(widget, 24)}".`, theme), 404, CACHE_ERR);
     }
@@ -203,18 +205,24 @@ module.exports = async function handler(req, res) {
 
     const hide = String(q.hide || '').toLowerCase();
     const hideSet = new Set(hide.split(',').filter(Boolean));
+    const bentoOnly = q.only === '1' || q.only === 'true';
+    const rawLy = cap(q.ly || q.layout, 120);
+    const bentoSet = widget === 'bento' && bentoOnly
+      ? new Set(Widgets.parseBentoLayout(rawLy, true).map(x => x.id))
+      : null;
+    const bentoHas = id => !hideSet.has(id) && (!bentoSet || bentoSet.has(id));
     const includeAvatar = (widget === 'hero')
-      || (widget === 'bento' && !hideSet.has('hero') && (q.hs || q.heroStyle) !== 'fetch');
+      || (widget === 'bento' && bentoHas('hero') && (q.hs || q.heroStyle) !== 'fetch');
     const data = await getUserData(u, { includeAvatar });
 
     // Fetch monochrome logos for languages (liquid/rings) and fetch-style hero
     const logoIds = [];
     const langsStyle = cap(q.ls || q.langsStyle, 12) || 'liquid';
     const heroStyle = cap(q.hs || q.heroStyle, 12) || 'card';
-    if ((widget === 'langs' || (widget === 'bento' && !hideSet.has('langs'))) && (langsStyle === 'liquid' || langsStyle === 'rings')) {
+    if ((widget === 'langs' || (widget === 'bento' && bentoHas('langs'))) && (langsStyle === 'liquid' || langsStyle === 'rings')) {
       (data.languages || []).slice(0, 5).forEach(l => logoIds.push(Widgets.langToId(l.name)));
     }
-    if ((widget === 'hero' || (widget === 'bento' && !hideSet.has('hero'))) && heroStyle === 'fetch') {
+    if ((widget === 'hero' || (widget === 'bento' && bentoHas('hero'))) && heroStyle === 'fetch') {
       if (q.os) logoIds.push(cap(q.os, 24));
       if (data.languages && data.languages[0]) logoIds.push(Widgets.langToId(data.languages[0].name));
     }
@@ -231,8 +239,10 @@ module.exports = async function handler(req, res) {
       aboutTitle: cap(q.aboutTitle || q.title, 48),
       statsTitle: cap(q.statsTitle || q.stTitle, 48),
       hide: cap(q.hide, 80),
-      ly: cap(q.ly || q.layout, 120),
+      ly: rawLy,
+      only: bentoOnly,
       w: cap(q.width || q.cw, 6),
+      h: cap(q.height || q.ch, 6),
       avatarShape: cap(q.av || q.avatarShape, 16),
       rankShape: cap(q.rk || q.rankShape, 16),
       heroStyle,
@@ -246,6 +256,11 @@ module.exports = async function handler(req, res) {
     switch (widget) {
       case 'bento': return sendSvg(res, Widgets.renderBento(data, opts));
       case 'hero': return sendSvg(res, Widgets.renderHero(data, opts));
+      case 'side': {
+        const sw = Math.min(840, Math.max(240, Number(opts.w) || 272));
+        const sh = Math.min(420, Math.max(100, Number(opts.h) || (sw > 620 ? 128 : 224)));
+        return sendSvg(res, Widgets.renderTile('side', sw, sh, data, opts));
+      }
       case 'stats': return sendSvg(res, Widgets.renderStats(data, opts));
       case 'langs': return sendSvg(res, Widgets.renderLangs(data, opts));
       case 'streak': return sendSvg(res, Widgets.renderStreak(data, opts));

@@ -124,6 +124,8 @@ query($login: String!) {
         description
         stargazerCount
         forkCount
+        isPrivate
+        pushedAt
         primaryLanguage { name }
         languages(first: 6, orderBy: {field: SIZE, direction: DESC}) {
           edges {
@@ -210,6 +212,14 @@ async function fetchGraphQL(username, token) {
       language: r.primaryLanguage?.name || '',
       description: r.description || '',
     })),
+    allRepos: nodes.filter(r => !r.isPrivate).map(r => ({
+      name: r.name,
+      stars: r.stargazerCount || 0,
+      forks: r.forkCount || 0,
+      language: r.primaryLanguage?.name || '',
+      description: r.description || '',
+      pushedAt: r.pushedAt || null,
+    })),
     hasGraph: true,
   };
 }
@@ -275,6 +285,14 @@ async function fetchREST(username, token) {
       forks: r.forks_count || 0,
       language: r.language || '',
       description: r.description || '',
+    })),
+    allRepos: sorted.slice(0, 100).map(r => ({
+      name: r.name,
+      stars: r.stargazers_count || 0,
+      forks: r.forks_count || 0,
+      language: r.language || '',
+      description: r.description || '',
+      pushedAt: r.pushed_at || null,
     })),
     hasGraph: false,
   };

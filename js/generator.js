@@ -83,152 +83,232 @@
     const showStreak = Boolean(s.stats.enabled && s.stats.streak);
     const showGraph = Boolean(s.stats.enabled && s.stats.graph);
     const showAbout = Boolean(s.about.enabled && aboutItems.length > 0);
-    const rows = [];
 
-    if (s.style.layout !== 'modular') {
-      const hide = [];
-      if (!showHero) hide.push('hero');
-      if (!showStats) hide.push('stats');
-      if (!showLangs) hide.push('langs');
-      if (!showStreak) hide.push('streak');
-      if (!showGraph) hide.push('graph');
-      if (!showQuote) hide.push('quote');
-      if (!showAbout) hide.push('about');
-      if (hide.length < 7) {
-        const defLy = 'h:m,r:s,l:m,s:m,a:l,q:s,b:m';
-        const curLy = (s.style && s.style.bentoLayout && global.Widgets)
-          ? global.Widgets.serializeBentoLayout(s.style.bentoLayout)
-          : '';
-        rows.push({
-          kind: 'single',
-          item: {
-            widget: 'bento', alt: `${ctx.name}'s Material You GitHub bento`, width: '100%',
-            params: {
-              ...baseParams, u, frame, av, rk, hs, ss, ls, bl, os,
-              ly: curLy && curLy !== defLy ? curLy : undefined,
-              name: nameParam, bio: bioParam,
-              statsTitle: showStats ? statsTitle : undefined,
-              quote: showQuote && quoteText ? quoteText : undefined,
-              about: showAbout ? aboutParam : undefined,
-              aboutTitle: showAbout && aboutTitle !== 'About' ? aboutTitle : undefined,
-              hide: hide.length ? hide.join(',') : undefined,
-            },
-          },
-        });
+    const rawImages = (s.images && s.images.enabled && Array.isArray(s.images.list)) ? s.images.list : [];
+    const imgItems = rawImages.map((im, i) => {
+      const isBanner = im.shape === 'banner';
+      const wAttr = isBanner
+        ? (im.size === 'full' ? '100%' : im.size === 'wide' ? '74%' : im.size === 'md' ? '49%' : '38%')
+        : (im.size === 'full' ? '460' : im.size === 'wide' ? '380' : im.size === 'sm' ? '200' : '280');
+      return {
+        widget: 'image',
+        alt: (im.caption || '').trim() || `Framed image ${i + 1}`,
+        width: wAttr,
+        localId: im.id,
+        localFile: `image-${i + 1}.svg`,
+        isLocalOnly: !((im.url || '').trim()),
+        params: {
+          seed, v, sf, anim,
+          src: (im.url || '').trim() || undefined,
+          shape: im.shape && im.shape !== 'hexagon' ? im.shape : undefined,
+          bd: im.border && im.border !== 'ring' ? im.border : undefined,
+          sz: im.size && im.size !== 'md' ? im.size : undefined,
+          cap: (im.caption || '').trim() || undefined,
+          fit: im.fit === 'contain' ? 'contain' : undefined,
+        },
+      };
+    });
+
+    const showStack = Boolean(s.skills && s.skills.enabled && s.skills.list.length);
+    const stackTitle = stripLeadEmoji(s.skills && s.skills.title) || 'Tech stack';
+    const st = s.skills && s.skills.style && s.skills.style !== 'pills' ? s.skills.style : undefined;
+    const sh = st && st !== 'pills' && s.skills.shape && s.skills.shape !== 'mix' ? s.skills.shape : undefined;
+
+    const repoItems = (s.repos && s.repos.enabled && s.repos.list.length)
+      ? s.repos.list.map(r => ({
+        widget: 'repo', alt: r, href: `https://github.com/${u}/${r}`, width: '49%',
+        params: { seed, v, sf, anim, u, repo: r },
+      }))
+      : [];
+
+    const activeSocials = (s.socials && s.socials.enabled)
+      ? SOCIALS.filter(m => (s.socials.links[m.key] || '').trim())
+      : [];
+    const socialItems = activeSocials.map((m, i) => ({
+      widget: 'social', alt: m.label, href: socialUrl(m, s.socials.links[m.key]),
+      params: {
+        seed, v, sf, anim, type: m.key,
+        shape: SHAPES[i % SHAPES.length],
+        cm: s.socials.colorMode !== 'material' ? s.socials.colorMode : undefined,
+        compact: s.socials.compact ? '1' : undefined,
+      },
+    }));
+
+    const ft = s.extras && s.extras.enabled ? tpl((s.extras.footerText || '').trim(), ctx) : '';
+    const showFooter = Boolean(s.extras && s.extras.enabled && (s.extras.footerWave || ft));
+
+    const visibleMap = {
+      hero: showHero,
+      side: showHero,
+      langs: showLangs,
+      stats: showStats,
+      activity: showStreak || showGraph,
+      quote: showQuote,
+      about: showAbout,
+      images: imgItems.length > 0,
+      stack: showStack,
+      repos: repoItems.length > 0,
+      socials: socialItems.length > 0,
+      footer: showFooter,
+    };
+
+    const W = global.Widgets;
+    const bentoSet = new Set(W.BENTO_IDS);
+    const ordered = W.parseFullLayout(s.style && s.style.bentoLayout).filter(it => visibleMap[it.id]);
+    const packedRows = W.packGridRows(ordered, 840, 12);
+
+    const imageAspect = im => {
+      if (im.shape === 'banner') {
+        const bw = im.size === 'sm' ? 320 : im.size === 'wide' ? 620 : im.size === 'full' ? 840 : 414;
+        const bh = im.size === 'full' ? 240 : im.size === 'wide' ? 200 : 170;
+        return bh / bw;
       }
-    } else {
-      if (showHero) {
-        rows.push({
-          kind: 'single',
-          item: { widget: 'hero', alt: `${ctx.name} header`, width: '100%', params: { ...baseParams, u, av, hs, os, name: nameParam, bio: bioParam } },
-        });
+      const base = im.size === 'sm' ? 200 : im.size === 'wide' ? 380 : im.size === 'full' ? 460 : 280;
+      const capH = (im.caption || '').trim() && im.border === 'card' ? 36 : 0;
+      return (base + capH) / base;
+    };
+    const estimateCellHeight = cell => {
+      if (bentoSet.has(cell.id)) return W.preferredTileHeight(cell.id, cell.w, showStreak, showGraph);
+      if (cell.id === 'images') {
+        const k = rawImages.length || 1;
+        const perW = k === 1 ? cell.w : (cell.w - (k - 1) * 8) / k;
+        const maxR = Math.max(...rawImages.map(imageAspect));
+        return Math.min(340, Math.max(140, Math.round(perW * maxR)));
       }
-      const statPair = [];
-      if (showLangs) statPair.push({ widget: 'langs', alt: 'Top languages', width: showStats ? '49%' : '100%', params: { ...baseParams, u, ls, cw: showStats ? undefined : 840 } });
-      if (showStats) statPair.push({ widget: 'stats', alt: statsTitleRaw, width: showLangs ? '49%' : '100%', params: { ...baseParams, u, ss, statsTitle, cw: showLangs ? undefined : 840 } });
-      if (statPair.length) rows.push({ kind: 'row', items: statPair });
-
-      if (showStreak && showGraph) {
-        rows.push({ kind: 'single', item: { widget: 'streak', alt: 'Activity and streak', width: '100%', params: { ...baseParams, u } } });
-      } else if (showStreak) {
-        rows.push({ kind: 'single', item: { widget: 'streak', alt: 'GitHub streak', width: '100%', params: { ...baseParams, u, hide: 'graph' } } });
-      } else if (showGraph) {
-        rows.push({ kind: 'single', item: { widget: 'graph', alt: 'Contribution graph', width: '100%', params: { ...baseParams, u } } });
+      if (cell.id === 'stack') return 140;
+      if (cell.id === 'repos') return Math.round((Math.min(cell.w, 414) / 414) * 156);
+      if (cell.id === 'socials') return s.socials.compact ? 68 : 44;
+      if (cell.id === 'footer') return 48;
+      return 160;
+    };
+    const buildSingleItem = (id, w, h, widthAttr) => {
+      switch (id) {
+        case 'hero':
+          return { widget: 'hero', alt: `${ctx.name} header`, width: widthAttr, params: { ...baseParams, u, av, hs, os, name: nameParam, bio: bioParam, cw: w !== 840 ? w : undefined, ch: h !== (w > 620 ? 210 : 224) ? h : undefined } };
+        case 'side':
+          return { widget: 'side', alt: 'Rank and stars', width: widthAttr, params: { ...baseParams, u, rk, cw: w !== 272 ? w : undefined, ch: h !== (w > 620 ? 128 : 224) ? h : undefined } };
+        case 'langs':
+          return { widget: 'langs', alt: 'Top languages', width: widthAttr, params: { ...baseParams, u, ls, cw: w !== 414 ? w : undefined, ch: h !== (w > 620 ? 204 : 224) ? h : undefined } };
+        case 'stats':
+          return { widget: 'stats', alt: statsTitleRaw, width: widthAttr, params: { ...baseParams, u, ss, statsTitle, cw: w !== 414 ? w : undefined, ch: h !== (w > 620 ? 156 : 224) ? h : undefined } };
+        case 'activity':
+          if (showStreak && showGraph) return { widget: 'streak', alt: 'Activity and streak', width: widthAttr, params: { ...baseParams, u, cw: w !== 840 ? w : undefined, ch: w <= 620 && h !== 224 ? h : undefined } };
+          if (showStreak) return { widget: 'streak', alt: 'GitHub streak', width: widthAttr, params: { ...baseParams, u, hide: 'graph', cw: w !== 840 ? w : undefined, ch: w <= 620 && h !== 224 ? h : undefined } };
+          return { widget: 'graph', alt: 'Contribution graph', width: widthAttr, params: { ...baseParams, u, cw: w !== 840 ? w : undefined, ch: w <= 620 && h !== 224 ? h : undefined } };
+        case 'quote':
+          return { widget: 'quote', alt: 'Quote', width: widthAttr, params: { ...baseParams, u, quote: quoteText || undefined, cw: w !== 414 ? w : undefined, ch: h !== (w > 620 ? 132 : 204) ? h : undefined } };
+        case 'about':
+          return { widget: 'about', alt: aboutTitle, width: widthAttr, params: { ...baseParams, u, title: aboutTitle, about: aboutParam, bl, cw: w !== 414 ? w : undefined, ch: h !== (w > 620 ? 146 : 204) ? h : undefined } };
+        case 'stack':
+          return { widget: 'stack', alt: stackTitle, width: widthAttr, params: { seed, v, sf, anim, title: stackTitle, skills: s.skills.list.join(','), st, sh, cw: w !== 840 ? w : undefined, ch: h || undefined } };
+        case 'footer':
+          return { widget: 'footer', alt: ft || 'Footer', width: widthAttr, params: { seed, v, sf, anim, text: ft || 'Thanks for stopping by', wave: s.extras.footerWave ? undefined : '0', cw: w !== 840 ? w : undefined } };
+        default:
+          return null;
       }
+    };
 
-      const textPair = [];
-      if (showQuote) textPair.push({ widget: 'quote', alt: 'Quote', width: showAbout ? '49%' : '100%', params: { ...baseParams, u, quote: quoteText || undefined, cw: showAbout ? undefined : 840 } });
-      if (showAbout) textPair.push({ widget: 'about', alt: aboutTitle, width: showQuote ? '49%' : '100%', params: { ...baseParams, u, title: aboutTitle, about: aboutParam, bl, cw: showQuote ? undefined : 840 } });
-      if (textPair.length) rows.push({ kind: 'row', items: textPair });
-    }
+    const fullRows = packedRows.map(pr => {
+      const isMulti = pr.items.length > 1;
+      const isPureBento = pr.items.every(it => bentoSet.has(it.id));
+      const rowH = isPureBento
+        ? Math.max(...pr.items.map(it => W.preferredTileHeight(it.id, it.w, showStreak, showGraph)))
+        : isMulti
+          ? Math.min(340, Math.max(120, Math.max(...pr.items.map(estimateCellHeight))))
+          : estimateCellHeight(pr.items[0]);
 
-    // Framed custom images / gallery
-    if (s.images && s.images.enabled && Array.isArray(s.images.list) && s.images.list.length) {
-      const imgItems = s.images.list.map((im, i) => {
-        const isBanner = im.shape === 'banner';
-        const wAttr = isBanner
-          ? (im.size === 'full' ? '100%' : im.size === 'wide' ? '74%' : im.size === 'md' ? '49%' : '38%')
-          : (im.size === 'full' ? '460' : im.size === 'wide' ? '380' : im.size === 'sm' ? '200' : '280');
-        return {
-          widget: 'image',
-          alt: (im.caption || '').trim() || `Framed image ${i + 1}`,
-          width: wAttr,
-          localId: im.id,
-          localFile: `image-${i + 1}.svg`,
-          isLocalOnly: !((im.url || '').trim()),
-          params: {
-            seed, v, sf, anim,
-            src: (im.url || '').trim() || undefined,
-            shape: im.shape && im.shape !== 'hexagon' ? im.shape : undefined,
-            bd: im.border && im.border !== 'ring' ? im.border : undefined,
-            sz: im.size && im.size !== 'md' ? im.size : undefined,
-            cap: (im.caption || '').trim() || undefined,
-            fit: im.fit === 'contain' ? 'contain' : undefined,
-          },
-        };
+      const cells = pr.items.map(it => {
+        const pct = it.span === 12 ? '100%' : Math.floor((it.span / 12) * 97) + '%';
+        const isBento = bentoSet.has(it.id);
+        const h = isBento ? rowH : (it.id === 'stack' ? (isMulti ? rowH : 0) : rowH);
+        if (it.id === 'images') {
+          const k = imgItems.length;
+          const iPct = k === 1 ? pct : Math.floor(((it.span / 12) * 95) / k) + '%';
+          return { ...it, h, pct, kind: 'images', isBento: false, items: imgItems.map(x => ({ ...x, width: isMulti ? iPct : x.width })), rawItems: imgItems };
+        }
+        if (it.id === 'repos') {
+          const rCols = repoItems.length > 1 && it.span >= 7 ? 2 : 1;
+          const rPct = rCols === 1 ? pct : Math.floor(((it.span / 12) * 95) / rCols) + '%';
+          return { ...it, h, pct, kind: 'repos', isBento: false, items: repoItems.map(x => ({ ...x, width: isMulti ? rPct : x.width })), rawItems: repoItems };
+        }
+        if (it.id === 'socials') {
+          return { ...it, h, pct, kind: 'socials', isBento: false, items: socialItems.map(x => ({ ...x })), rawItems: socialItems };
+        }
+        const item = buildSingleItem(it.id, it.w, h, pct);
+        return { ...it, h, pct, kind: 'single', isBento, item, items: [item] };
       });
-      if (imgItems.length) rows.push({ kind: 'images', items: imgItems });
-    }
+      return { isPureBento, h: rowH, items: cells };
+    });
 
-    if (s.skills.enabled && s.skills.list.length) {
-      const stackTitle = stripLeadEmoji(s.skills.title) || 'Tech stack';
-      const st = s.skills.style && s.skills.style !== 'pills' ? s.skills.style : undefined;
-      const sh = st && st !== 'pills' && s.skills.shape && s.skills.shape !== 'mix' ? s.skills.shape : undefined;
+    const hide = [];
+    if (!showHero) hide.push('hero');
+    if (!showStats) hide.push('stats');
+    if (!showLangs) hide.push('langs');
+    if (!showStreak) hide.push('streak');
+    if (!showGraph) hide.push('graph');
+    if (!showQuote) hide.push('quote');
+    if (!showAbout) hide.push('about');
+
+    const visibleBentoIds = new Set(W.BENTO_IDS.filter(id => visibleMap[id]));
+    const defaultVisibleBento = W.DEFAULT_BENTO.filter(d => visibleBentoIds.has(d.id)).map(d => `${d.id}:${d.size}`).join(',');
+    const rows = [];
+    const mergeBento = s.style.layout !== 'modular';
+    let bentoBuf = [];
+
+    const flushBento = () => {
+      if (!bentoBuf.length) return;
+      const chunkKey = bentoBuf.map(c => `${c.id}:${c.size}`).join(',');
+      const isDefault = chunkKey === defaultVisibleBento;
+      const isPartial = bentoBuf.length < visibleBentoIds.size;
+      const has = id => bentoBuf.some(c => c.id === id);
       rows.push({
         kind: 'single',
-        item: { widget: 'stack', alt: stackTitle, width: '100%', params: { seed, v, sf, anim, title: stackTitle, skills: s.skills.list.join(','), st, sh } },
-      });
-    }
-
-    if (s.repos.enabled && s.repos.list.length) {
-      rows.push({
-        kind: 'repos',
-        items: s.repos.list.map(r => ({
-          widget: 'repo', alt: r, href: `https://github.com/${u}/${r}`, width: '49%',
-          params: { seed, v, sf, anim, u, repo: r },
-        })),
-      });
-    }
-
-    if (s.socials.enabled) {
-      const active = SOCIALS.filter(m => (s.socials.links[m.key] || '').trim());
-      if (active.length) {
-        rows.push({
-          kind: 'socials',
-          items: active.map((m, i) => ({
-            widget: 'social', alt: m.label, href: socialUrl(m, s.socials.links[m.key]),
-            params: {
-              seed, v, sf, anim, type: m.key,
-              shape: SHAPES[i % SHAPES.length],
-              cm: s.socials.colorMode !== 'material' ? s.socials.colorMode : undefined,
-              compact: s.socials.compact ? '1' : undefined,
-            },
-          })),
-        });
-      }
-    }
-
-    if (s.extras.enabled) {
-      const ft = tpl((s.extras.footerText || '').trim(), ctx);
-      if (s.extras.footerWave || ft) {
-        rows.push({
-          kind: 'single',
-          item: {
-            widget: 'footer', alt: ft || 'Footer', width: '100%',
-            params: { seed, v, sf, anim, text: ft || 'Thanks for stopping by', wave: s.extras.footerWave ? undefined : '0' },
+        item: {
+          widget: 'bento', alt: `${ctx.name}'s Material You GitHub bento`, width: '100%',
+          params: {
+            ...baseParams, u, frame, av, rk, hs, ss, ls, bl, os,
+            ly: isDefault ? undefined : W.serializeBentoLayout(bentoBuf, true),
+            only: isPartial ? '1' : undefined,
+            name: has('hero') ? nameParam : undefined,
+            bio: has('hero') ? bioParam : undefined,
+            statsTitle: showStats && has('stats') ? statsTitle : undefined,
+            quote: showQuote && quoteText && has('quote') ? quoteText : undefined,
+            about: showAbout && has('about') ? aboutParam : undefined,
+            aboutTitle: showAbout && aboutTitle !== 'About' && has('about') ? aboutTitle : undefined,
+            hide: hide.length ? hide.join(',') : undefined,
           },
-        });
+        },
+      });
+      bentoBuf = [];
+    };
+
+    for (const fr of fullRows) {
+      if (mergeBento && fr.isPureBento) {
+        bentoBuf.push(...fr.items);
+        continue;
       }
-      if (s.extras.visitor) {
-        const q = qs({ username: u, label: 'Profile views', color: P ? hx(P.primary) : seed, style: 'for-the-badge' });
-        rows.push({
-          kind: 'visitor',
-          item: { widget: 'visitor', alt: 'Profile views', src: `https://komarev.com/ghpvc/?${q}` },
-        });
+      flushBento();
+      if (fr.items.length === 1) {
+        const c = fr.items[0];
+        if (c.kind === 'images') rows.push({ kind: 'images', items: c.rawItems });
+        else if (c.kind === 'repos') rows.push({ kind: 'repos', items: c.rawItems });
+        else if (c.kind === 'socials') rows.push({ kind: 'socials', items: c.rawItems });
+        else rows.push({ kind: 'single', item: c.item });
+      } else {
+        rows.push({ kind: 'mixed', cells: fr.items });
       }
     }
+    flushBento();
 
-    return { rows, u, ctx };
+    if (s.extras && s.extras.enabled && s.extras.visitor) {
+      const q = qs({ username: u, label: 'Profile views', color: P ? hx(P.primary) : seed, style: 'for-the-badge' });
+      rows.push({
+        kind: 'visitor',
+        item: { widget: 'visitor', alt: 'Profile views', src: `https://komarev.com/ghpvc/?${q}` },
+      });
+    }
+
+    return { rows, fullRows, u, ctx };
   }
 
   function buildPixel(s, P) {
@@ -263,6 +343,14 @@
         out.push(`<p align="${A}">`, `  ${imgTag(row.item)}`, '</p>', '');
       } else if (row.kind === 'visitor') {
         out.push(`<p align="${A}"><img src="${esc(row.item.src)}" alt="Profile views" /></p>`, '');
+      } else if (row.kind === 'mixed') {
+        const allItems = row.cells.flatMap(c => c.items);
+        if (allItems.some(it => it.isLocalOnly)) {
+          out.push('<!-- Local framed image(s): click Download SVG in the editor and upload to ./assets/ in your repo -->');
+        }
+        out.push(`<p align="${A}">`);
+        allItems.forEach(it => out.push(`  ${wrapLink(it)}`));
+        out.push('</p>', '');
       } else if (row.kind === 'images') {
         const locals = row.items.filter(it => it.isLocalOnly);
         if (locals.length) out.push(`<!-- Local framed image(s): click Download SVG in the editor and upload to ./assets/ in your repo -->`);

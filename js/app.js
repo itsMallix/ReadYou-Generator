@@ -75,7 +75,11 @@
   const attemptedLogos = new Set();
   const localImages = {}; // runtime map: imageItem.id -> data:image/...;base64,...
   let arrangeMode = false;
-  const BENTO_LABELS = { hero: 'Profile', side: 'Rank & Stars', langs: 'Languages', stats: 'Stats', activity: 'Activity', quote: 'Quote', about: 'About' };
+  const BENTO_LABELS = {
+    hero: 'Profile', side: 'Rank & Stars', langs: 'Languages', stats: 'Stats',
+    activity: 'Activity', quote: 'Quote', about: 'About',
+    images: 'Images', stack: 'Tech stack', repos: 'Projects', socials: 'Socials', footer: 'Footer',
+  };
 
   /* ---------------- shapes ---------------- */
   function cookie(lobes, amp, n = 180) {
@@ -109,7 +113,7 @@
     root.dataset.mode = st.mode;
     document.body.dataset.renderer = isClassic ? 'classic' : 'pixel';
     document.body.dataset.layout = st.layout === 'modular' ? 'modular' : 'bento';
-    if ((isClassic || st.layout === 'modular') && arrangeMode) { arrangeMode = false; syncArrangeBtn(); }
+    if (isClassic && arrangeMode) { arrangeMode = false; syncArrangeBtn(); }
     $('meta[name="theme-color"]').setAttribute('content', appScheme.surface);
     $('#modeBtn .icon').textContent = st.mode === 'dark' ? 'light_mode' : 'dark_mode';
     $('#ghBox').dataset.theme = previewMode;
@@ -302,6 +306,8 @@
       bullet: params.bl,
       colorMode: params.cm,
       w: params.cw,
+      h: params.ch,
+      only: params.only === '1',
       imgFrame: params.shape,
       border: params.bd,
       size: params.sz,
@@ -317,6 +323,11 @@
     switch (item.widget) {
       case 'bento': return Widgets.renderBento(data, p);
       case 'hero': return Widgets.renderHero(data, p);
+      case 'side': {
+        const sw = Number(p.w) || 272;
+        const sh = Number(p.h) || (sw > 620 ? 128 : 224);
+        return Widgets.renderTile('side', sw, sh, data, p);
+      }
       case 'stats': return Widgets.renderStats(data, p);
       case 'langs': return Widgets.renderLangs(data, p);
       case 'streak': return Widgets.renderStreak(data, p);
@@ -349,7 +360,7 @@
   }
 
   function setArrangeMode(on) {
-    arrangeMode = Boolean(on) && state.style.renderer !== 'classic' && state.style.layout !== 'modular';
+    arrangeMode = Boolean(on) && state.style.renderer !== 'classic';
     syncArrangeBtn();
     if (arrangeMode) {
       $$('[data-tab]').forEach(x => x.classList.toggle('selected', x.dataset.tab === 'preview'));
@@ -366,62 +377,87 @@
     el.classList.toggle('warn', n > 4);
   }
 
-  function buildArrangeBoard(item, data, previewMode) {
-    const opts = widgetOptsFromParams(item.params || {}, previewMode);
-    const rawHide = new Set(String(opts.hide || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
-    const showStreak = !rawHide.has('streak'), showGraph = !rawHide.has('graph');
-    const hide = new Set(rawHide);
-    if (hide.has('hero')) hide.add('side');
-    if (!showStreak && !showGraph) hide.add('activity');
+  function makeImgEl(it, data, previewMode) {
+    const img = document.createElement('img');
+    img.alt = it.alt || '';
+    img.draggable = false;
+    if (it.widget === 'image' && it.params && it.params.src && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      img.src = `/api/image?${toQs({ ...it.params, mode: previewMode })}`;
+      img.addEventListener('error', () => {
+        img.src = svgBlobUrl(Widgets.renderImage('', widgetOptsFromParams(it.params, previewMode)));
+      }, { once: true });
+    } else {
+      img.src = svgBlobUrl(renderPixelWidget(it, data, previewMode));
+    }
+    return img;
+  }
 
+  function buildArrangeBoard(fullRows, data, previewMode) {
     const wrap = document.createElement('div');
     wrap.style.width = '100%';
     const bar = document.createElement('div');
     bar.className = 'bento-bar';
-    bar.innerHTML = '<span class="bento-bar-left"><span class="icon">pan_tool</span>Drag widgets to reorder · click <b>S / M / L</b> to resize</span><span class="inline-actions"><button type="button" class="btn btn-text" data-ab="reset">Reset</button><button type="button" class="btn btn-text" data-ab="done">Done</button></span>';
+    bar.innerHTML = '<span class="bento-bar-left"><span class="icon">pan_tool</span>Drag any widget to reorder · click <b>S / M / L</b> to resize</span><span class="inline-actions"><button type="button" class="btn btn-text" data-ab="reset">Reset</button><button type="button" class="btn btn-text" data-ab="done">Done</button></span>';
     wrap.appendChild(bar);
 
     const board = document.createElement('div');
     board.className = 'bento-board';
-    const packed = Widgets.packBentoRows(state.style.bentoLayout, hide, 840, 12, showStreak, showGraph);
-    for (const row of packed.rows) {
-      for (const it of row.items) {
+    let count = 0;
+    for (const row of fullRows) {
+      for (const cell of row.items) {
+        count++;
         const tile = document.createElement('div');
         tile.className = 'bento-tile';
         tile.draggable = true;
-        tile.dataset.tileId = it.id;
-        tile.style.gridColumn = `span ${it.span}`;
-        tile.style.aspectRatio = `${it.w} / ${row.h}`;
-        const img = document.createElement('img');
-        img.src = svgBlobUrl(Widgets.renderTile(it.id, it.w, row.h, data, opts));
-        img.alt = BENTO_LABELS[it.id] || it.id;
-        tile.appendChild(img);
+        tile.dataset.tileId = cell.id;
+        tile.style.gridColumn = `span ${cell.span}`;
+
+        if (cell.kind === 'single') {
+          if (cell.isBento) {
+            tile.style.aspectRatio = `${cell.w} / ${cell.h}`;
+          } else {
+            tile.classList.add('auto-h', `tile-${cell.id}`);
+          }
+          tile.appendChild(makeImgEl(cell.item, data, previewMode));
+        } else {
+          tile.classList.add('composite', 'auto-h', `tile-${cell.id}`);
+          if (cell.id === 'images' && cell.rawItems.length > 1) tile.classList.add('multi-img');
+          if (cell.id === 'repos' && (cell.rawItems.length <= 1 || cell.span <= 6)) tile.classList.add('single-col');
+          if (cell.id === 'socials' && state.socials.compact) tile.classList.add('compact');
+          for (const it of cell.rawItems) tile.appendChild(makeImgEl(it, data, previewMode));
+        }
 
         const overlay = document.createElement('div');
         overlay.className = 'bento-tile-bar';
-        overlay.innerHTML = `<span class="bento-handle"><span class="icon">drag_indicator</span>${esc(BENTO_LABELS[it.id] || it.id)}</span>
-          <span class="bento-sizes" data-sz-id="${it.id}">
-            <button type="button" data-sz="s" class="${it.size === 's' ? 'active' : ''}" title="Small">S</button>
-            <button type="button" data-sz="m" class="${it.size === 'm' ? 'active' : ''}" title="Normal">M</button>
-            <button type="button" data-sz="l" class="${it.size === 'l' ? 'active' : ''}" title="Wide">L</button>
+        overlay.innerHTML = `<span class="bento-handle"><span class="icon">drag_indicator</span>${esc(BENTO_LABELS[cell.id] || cell.id)}</span>
+          <span class="bento-sizes" data-sz-id="${cell.id}">
+            <button type="button" data-sz="s" class="${cell.size === 's' ? 'active' : ''}" title="Small">S</button>
+            <button type="button" data-sz="m" class="${cell.size === 'm' ? 'active' : ''}" title="Normal">M</button>
+            <button type="button" data-sz="l" class="${cell.size === 'l' ? 'active' : ''}" title="Wide">L</button>
           </span>`;
         tile.appendChild(overlay);
         board.appendChild(tile);
       }
+    }
+    if (!count) {
+      const empty = document.createElement('div');
+      empty.className = 'bento-empty';
+      empty.textContent = 'Enable at least one section to arrange widgets.';
+      board.appendChild(empty);
     }
     wrap.appendChild(board);
 
     bar.addEventListener('click', e => {
       const b = e.target.closest('[data-ab]'); if (!b) return;
       if (b.dataset.ab === 'done') setArrangeMode(false);
-      if (b.dataset.ab === 'reset') { state.style.bentoLayout = ''; save(); renderOutput(true); snackbar('Bento layout reset', 'restart_alt'); }
+      if (b.dataset.ab === 'reset') { state.style.bentoLayout = ''; save(); renderOutput(true); snackbar('Layout reset', 'restart_alt'); }
     });
     board.addEventListener('click', e => {
       const sb = e.target.closest('[data-sz]'); if (!sb) return;
       const id = sb.closest('[data-sz-id]').dataset.szId;
-      const list = Widgets.parseBentoLayout(state.style.bentoLayout);
+      const list = Widgets.parseFullLayout(state.style.bentoLayout);
       const hit = list.find(x => x.id === id);
-      if (hit) { hit.size = sb.dataset.sz; state.style.bentoLayout = Widgets.serializeBentoLayout(list); save(); renderOutput(true); }
+      if (hit) { hit.size = sb.dataset.sz; state.style.bentoLayout = Widgets.serializeFullLayout(list); save(); renderOutput(true); }
     });
     let dragId = null;
     board.addEventListener('dragstart', e => {
@@ -442,13 +478,13 @@
       e.preventDefault();
       const t = e.target.closest('.bento-tile');
       if (dragId && t && t.dataset.tileId !== dragId) {
-        const list = Widgets.parseBentoLayout(state.style.bentoLayout);
+        const list = Widgets.parseFullLayout(state.style.bentoLayout);
         const from = list.findIndex(x => x.id === dragId);
         const to = list.findIndex(x => x.id === t.dataset.tileId);
         if (from >= 0 && to >= 0) {
           const [moved] = list.splice(from, 1);
           list.splice(to, 0, moved);
-          state.style.bentoLayout = Widgets.serializeBentoLayout(list);
+          state.style.bentoLayout = Widgets.serializeFullLayout(list);
           save(); renderOutput(true);
         }
       }
@@ -483,23 +519,58 @@
       activeBlobs.forEach(u => URL.revokeObjectURL(u));
       activeBlobs = [];
       if (isPixel && window.Widgets) {
-        const { rows } = Gen.pixelSpecs(state, assetScheme);
+        const { rows, fullRows } = Gen.pixelSpecs(state, assetScheme);
         const data = buildPreviewData();
         ensureLogos((data.languages || []).slice(0, 5).map(l => Widgets.langToId(l.name)));
         const alignCls = state.style.align === 'left' ? ' align-left' : '';
         const stack = document.createElement('div');
         stack.className = 'px-stack';
+        if (arrangeMode) {
+          const r = document.createElement('div');
+          r.className = 'px-row single' + alignCls;
+          r.appendChild(buildArrangeBoard(fullRows, data, previewMode));
+          stack.appendChild(r);
+          const vis = rows.find(x => x.kind === 'visitor');
+          if (vis) {
+            const vr = document.createElement('div');
+            vr.className = 'px-row visitor' + alignCls;
+            const img = document.createElement('img');
+            img.src = vis.item.src;
+            img.alt = vis.item.alt;
+            vr.appendChild(img);
+            stack.appendChild(vr);
+          }
+          el.replaceChildren(stack);
+          return;
+        }
         for (const row of rows) {
           const r = document.createElement('div');
           if (row.kind === 'single') {
             r.className = 'px-row single' + alignCls;
-            if (arrangeMode && row.item.widget === 'bento') {
-              r.appendChild(buildArrangeBoard(row.item, data, previewMode));
-            } else {
-              const img = document.createElement('img');
-              img.src = svgBlobUrl(renderPixelWidget(row.item, data, previewMode));
-              img.alt = row.item.alt;
-              r.appendChild(img);
+            r.appendChild(makeImgEl(row.item, data, previewMode));
+          } else if (row.kind === 'mixed') {
+            r.className = 'px-row grid12';
+            for (const cell of row.cells) {
+              const c = document.createElement('div');
+              const cls = ['px-cell'];
+              if (alignCls) cls.push('align-left');
+              if (cell.id === 'images' && cell.items.length > 1) cls.push('multi-img');
+              if (cell.id === 'repos' && cell.items.length > 1 && cell.span >= 7) cls.push('multi-repo');
+              if (cell.id === 'socials') cls.push('socials', ...(state.socials.compact ? ['compact'] : []));
+              c.className = cls.join(' ');
+              c.style.gridColumn = `span ${cell.span}`;
+              for (const it of cell.items) {
+                const img = makeImgEl(it, data, previewMode);
+                if (it.href) {
+                  const a = document.createElement('a');
+                  a.href = it.href; a.target = '_blank'; a.rel = 'noopener';
+                  a.appendChild(img);
+                  c.appendChild(a);
+                } else {
+                  c.appendChild(img);
+                }
+              }
+              r.appendChild(c);
             }
           } else if (row.kind === 'visitor') {
             r.className = 'px-row visitor' + alignCls;
@@ -510,16 +581,7 @@
           } else if (row.kind === 'images') {
             r.className = 'px-row images' + alignCls;
             for (const it of row.items) {
-              const img = document.createElement('img');
-              img.alt = it.alt;
-              if (it.params.src && (location.protocol === 'http:' || location.protocol === 'https:')) {
-                img.src = `/api/image?${toQs({ ...it.params, mode: previewMode })}`;
-                img.addEventListener('error', () => {
-                  img.src = svgBlobUrl(Widgets.renderImage('', widgetOptsFromParams(it.params, previewMode)));
-                }, { once: true });
-              } else {
-                img.src = svgBlobUrl(renderPixelWidget(it, data, previewMode));
-              }
+              const img = makeImgEl(it, data, previewMode);
               if (it.width && String(it.width).endsWith('%')) img.style.width = it.width;
               r.appendChild(img);
             }
@@ -527,9 +589,7 @@
             const extra = row.kind === 'socials' ? ` socials${state.socials.compact ? ' compact' : ''}` : ' two';
             r.className = 'px-row' + extra + alignCls;
             for (const it of row.items) {
-              const img = document.createElement('img');
-              img.src = svgBlobUrl(renderPixelWidget(it, data, previewMode));
-              img.alt = it.alt;
+              const img = makeImgEl(it, data, previewMode);
               if (it.href) {
                 const a = document.createElement('a');
                 a.href = it.href; a.target = '_blank'; a.rel = 'noopener';
@@ -914,19 +974,65 @@
   }
 
   /* ---------------- repos ---------------- */
+  let reposRefreshed = false;
   function renderRepos() {
     const repos = state.cache.repos || [];
     const sel = state.repos.list;
+    const cnt = $('#repoCount');
+    if (cnt) cnt.textContent = `${sel.length}/6`;
+    const selHost = $('#repoSelected');
+    if (selHost) {
+      selHost.innerHTML = sel.length
+        ? sel.map(name => `<button type="button" class="chip ripple no-img" data-repo="${esc(name)}"><span class="icon">book_2</span>${esc(name)}<span class="icon trail">close</span></button>`).join('')
+        : '<p class="empty"><span class="icon">info</span>No repositories pinned yet — search or pick below.</p>';
+    }
     const known = new Set(repos.map(r => r.name));
-    const extra = sel.filter(n => !known.has(n)).map(n => ({ name: n, stargazers_count: null, description: 'Added manually' }));
+    const extra = sel.filter(n => !known.has(n)).map(n => ({ name: n, stargazers_count: null, language: '', description: 'Added manually' }));
     const all = [...extra, ...repos];
-    $('#repoList').innerHTML = all.length
-      ? all.map(r => {
+    const searchEl = $('#repoSearch');
+    const q = searchEl ? searchEl.value.trim().toLowerCase() : '';
+    const filtered = q
+      ? all.filter(r => r.name.toLowerCase().includes(q)
+        || (r.language || '').toLowerCase().includes(q)
+        || (r.description || '').toLowerCase().includes(q))
+      : all;
+    $('#repoList').innerHTML = filtered.length
+      ? filtered.map(r => {
         const on = sel.includes(r.name);
         const stars = r.stargazers_count != null ? `<span class="chip-count"><span class="icon">star</span>${r.stargazers_count}</span>` : '';
-        return `<button type="button" class="chip ripple no-img ${on ? 'selected' : ''}" data-repo="${esc(r.name)}" title="${esc(r.description || '')}"><span class="icon">${on ? 'check' : 'book_2'}</span>${esc(r.name)}${stars}</button>`;
+        return `<button type="button" class="chip ripple no-img ${on ? 'selected' : ''}" data-repo="${esc(r.name)}" title="${esc([r.language, r.description].filter(Boolean).join(' · '))}"><span class="icon">${on ? 'check' : 'book_2'}</span>${esc(r.name)}${stars}</button>`;
       }).join('')
-      : '<p class="empty"><span class="icon">info</span>Generate a username above to list your repositories, or add one manually.</p>';
+      : all.length
+        ? `<p class="empty"><span class="icon">search_off</span>No repository matches “${esc(q)}”.</p>`
+        : '<p class="empty"><span class="icon">info</span>Generate a username above to list your repositories, or add one manually.</p>';
+  }
+  async function maybeRefreshFullRepos() {
+    if (reposRefreshed) return;
+    const p = state.cache.profile;
+    const cur = state.cache.repos || [];
+    if (!p || !p.login || cur.length > 12 || (p.public_repos || 0) <= cur.length) return;
+    reposRefreshed = true;
+    try {
+      let raw = null;
+      if (location.protocol === 'http:' || location.protocol === 'https:') {
+        const r = await fetch('/api/profile?u=' + encodeURIComponent(p.login));
+        if (r.ok && (r.headers.get('content-type') || '').includes('application/json')) {
+          const payload = await r.json();
+          if (Array.isArray(payload.repos)) raw = payload.repos;
+        }
+      }
+      if (!raw) {
+        const r = await fetch(`https://api.github.com/users/${encodeURIComponent(p.login)}/repos?per_page=100&sort=pushed`);
+        if (r.ok) raw = await r.json();
+      }
+      if (Array.isArray(raw) && raw.length > cur.length) {
+        state.cache.repos = raw.filter(r => !r.fork && r.name.toLowerCase() !== p.login.toLowerCase())
+          .sort((a, b) => (b.stargazers_count || 0) - (a.stargazers_count || 0) || new Date(b.pushed_at || 0) - new Date(a.pushed_at || 0))
+          .map(r => ({ name: r.name, stargazers_count: r.stargazers_count, forks_count: r.forks_count || 0, description: r.description, language: r.language }));
+        save();
+        renderRepos();
+      }
+    } catch { reposRefreshed = false; }
   }
   function toggleRepo(name) {
     const l = state.repos.list;
@@ -1022,6 +1128,9 @@
     state.header.bio = (p.bio || '').replace(/\s+/g, ' ').trim();
 
     if (!sameUser) {
+      reposRefreshed = false;
+      const rSearch = $('#repoSearch');
+      if (rSearch) rSearch.value = '';
       state.socials.links = Object.fromEntries(SOCIALS.map(s => [s.key, '']));
       state.socials.links.website = (p.blog || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
       state.socials.links.x = p.twitter_username || '';
@@ -1132,6 +1241,15 @@
 
     $('#searchForm').addEventListener('submit', e => { e.preventDefault(); fetchUser($('#searchInput').value); });
     $('#repoList').addEventListener('click', e => { const c = e.target.closest('[data-repo]'); if (c) toggleRepo(c.dataset.repo); });
+    const rs = $('#repoSelected');
+    if (rs) rs.addEventListener('click', e => { const c = e.target.closest('[data-repo]'); if (c) toggleRepo(c.dataset.repo); });
+    const rSearch = $('#repoSearch');
+    if (rSearch) {
+      rSearch.addEventListener('input', () => { maybeRefreshFullRepos(); renderRepos(); });
+      rSearch.addEventListener('focus', maybeRefreshFullRepos);
+    }
+    const rClear = $('#reposClear');
+    if (rClear) rClear.addEventListener('click', () => { state.repos.list = []; renderRepos(); save(); renderOutput(); });
     $('#repoAddForm').addEventListener('submit', e => {
       e.preventDefault();
       const v = $('#repoAddInput').value.trim().split('/').pop();
@@ -1150,7 +1268,7 @@
     const aj = $('#arrangeJump');
     if (aj) aj.addEventListener('click', () => { setArrangeMode(true); $('#preview').scrollIntoView({ behavior: 'smooth' }); });
     const lr = $('#layoutResetBtn');
-    if (lr) lr.addEventListener('click', () => { state.style.bentoLayout = ''; save(); renderOutput(true); snackbar('Bento layout reset', 'restart_alt'); });
+    if (lr) lr.addEventListener('click', () => { state.style.bentoLayout = ''; save(); renderOutput(true); snackbar('Layout reset', 'restart_alt'); });
     const dj = $('#deployJump');
     if (dj) dj.addEventListener('click', () => { flashSection('style'); const i = $('#apiBaseInput'); if (i) i.focus(); });
     if (location.protocol === 'https:') {

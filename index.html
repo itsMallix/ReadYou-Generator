@@ -271,7 +271,10 @@
         </header>
         <div class="section-body"><div class="section-inner"><div class="section-content">
           <label class="field only-classic"><span class="field-label">Heading</span><input data-bind="repos.title"></label>
-          <div class="chips" id="repoList"></div>
+          <div class="sub-label"><span>Selected <span class="count-pill" id="repoCount">0/6</span></span><button class="btn btn-text ripple" id="reposClear" type="button"><span class="icon">clear_all</span>Clear</button></div>
+          <div class="chips chips-selected" id="repoSelected"></div>
+          <label class="field field-icon"><span class="icon">search</span><span class="field-stack"><span class="field-label">Search user repositories</span><input id="repoSearch" placeholder="name, language, or description…" spellcheck="false"></span></label>
+          <div class="chips chips-scroll" id="repoList"></div>
           <form class="inline-add" id="repoAddForm">
             <label class="field field-icon"><span class="icon">add_link</span><span class="field-stack"><span class="field-label">Add repository by name</span><input id="repoAddInput" placeholder="my-dotfiles" spellcheck="false"></span></label>
             <button class="btn btn-tonal ripple" type="submit"><span class="icon">add</span>Add</button>
