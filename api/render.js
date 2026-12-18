@@ -231,6 +231,7 @@ module.exports = async function handler(req, res) {
       aboutTitle: cap(q.aboutTitle || q.title, 48),
       statsTitle: cap(q.statsTitle || q.stTitle, 48),
       hide: cap(q.hide, 80),
+      ly: cap(q.ly || q.layout, 120),
       w: cap(q.width || q.cw, 6),
       avatarShape: cap(q.av || q.avatarShape, 16),
       rankShape: cap(q.rk || q.rankShape, 16),

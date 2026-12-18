@@ -129,7 +129,8 @@
               <button type="button" data-value="dots" class="ripple"><span class="icon">more_horiz</span>Pills</button>
             </div>
           </div>
-          <label class="field"><span class="field-label">Bullets (one per line)</span><textarea data-bind="about.text" rows="6"></textarea></label>
+          <div class="sub-label only-pixel"><span>Bullets (max 4 lines shown)</span><span id="aboutCount" class="count-pill"></span></div>
+          <label class="field"><span class="field-label">Bullets (one per line)</span><textarea data-bind="about.text" rows="5"></textarea></label>
         </div></div></div>
       </section>
 
@@ -244,6 +245,10 @@
               <button type="button" data-value="blocks" class="ripple">Blocks</button>
             </div>
           </div>
+          <div class="inline-actions only-bento">
+            <button type="button" class="btn btn-outlined ripple" id="arrangeJump"><span class="icon">dashboard_customize</span>Arrange &amp; resize widgets</button>
+            <button type="button" class="btn btn-text ripple" id="layoutResetBtn"><span class="icon">restart_alt</span>Reset layout</button>
+          </div>
           <div class="list">
             <label class="list-item ripple"><span class="icon">query_stats</span><span class="li-text"><b>Stats card</b><small>Stars, commits, PRs, issues &amp; rank</small></span><input type="checkbox" class="switch" data-bind="stats.card"></label>
             <label class="list-item ripple"><span class="icon">donut_large</span><span class="li-text"><b>Top languages</b><small>Compact language breakdown</small></span><input type="checkbox" class="switch" data-bind="stats.langs"></label>
@@ -282,6 +287,10 @@
           <input type="checkbox" class="switch" data-bind="extras.enabled" aria-label="Enable footer">
         </header>
         <div class="section-body"><div class="section-inner"><div class="section-content">
+          <div class="inline-actions only-bento">
+            <button type="button" class="btn btn-outlined ripple" id="arrangeJump"><span class="icon">dashboard_customize</span>Arrange &amp; resize widgets</button>
+            <button type="button" class="btn btn-text ripple" id="layoutResetBtn"><span class="icon">restart_alt</span>Reset layout</button>
+          </div>
           <div class="list">
             <label class="list-item ripple"><span class="icon">visibility</span><span class="li-text"><b>Profile view counter</b><small>komarev.com badge</small></span><input type="checkbox" class="switch" data-bind="extras.visitor"></label>
             <label class="list-item ripple"><span class="icon">waves</span><span class="li-text"><b>Footer wave</b><small>Matches the header banner shape</small></span><input type="checkbox" class="switch" data-bind="extras.footerWave"></label>
@@ -330,6 +339,10 @@
                 <button type="button" data-value="tall" class="ripple">Tall</button>
               </div>
             </div>
+          </div>
+          <div class="inline-actions only-bento">
+            <button type="button" class="btn btn-outlined ripple" id="arrangeJump"><span class="icon">dashboard_customize</span>Arrange &amp; resize widgets</button>
+            <button type="button" class="btn btn-text ripple" id="layoutResetBtn"><span class="icon">restart_alt</span>Reset layout</button>
           </div>
           <div class="list">
             <label class="list-item ripple"><span class="icon">face_retouching_natural</span><span class="li-text"><b>Colors from avatar</b><small>Extract a seed color from your GitHub avatar</small></span><input type="checkbox" class="switch" data-bind="style.fromAvatar"></label>
@@ -392,6 +405,7 @@
           <button type="button" class="ripple selected" data-tab="preview"><span class="icon">visibility</span>Preview</button>
           <button type="button" class="ripple" data-tab="code"><span class="icon">code</span>Markdown</button>
         </div>
+        <button type="button" class="btn btn-tonal ripple only-bento" id="arrangeBtn" title="Drag widgets to reorder and resize"><span class="icon">drag_indicator</span><span class="hide-sm">Arrange</span></button>
         <span class="spacer"></span>
         <button class="icon-btn ripple" id="copyBtn" title="Copy markdown"><span class="icon">content_copy</span></button>
         <button class="btn btn-filled ripple" id="downloadBtn"><span class="icon">download</span><span class="hide-sm">README.md</span></button>

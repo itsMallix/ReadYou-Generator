@@ -41,7 +41,7 @@
     stats: { enabled: true, title: '📊 GitHub stats', style: 'bento', langsStyle: 'liquid', card: true, langs: true, streak: true, graph: true, trophy: false, allCommits: true, base: window.Gen.DEFAULT_GRS },
     repos: { enabled: true, title: '📌 Featured projects', list: [] },
     extras: { enabled: true, visitor: true, footerWave: true, footerText: 'Thanks for stopping by ✨' },
-    style: { renderer: 'pixel', layout: 'bento', surface: 'caelestia', digits: 'round', frame: true, animate: true, fromAvatar: true, seed: '#36B5C5', variant: 'tonalSpot', mode: 'dark', assetMode: 'dark', cardTheme: 'material', align: 'center', apiBase: '' },
+    style: { renderer: 'pixel', layout: 'bento', bentoLayout: '', surface: 'caelestia', digits: 'round', frame: true, animate: true, fromAvatar: true, seed: '#36B5C5', variant: 'tonalSpot', mode: 'dark', assetMode: 'dark', cardTheme: 'material', align: 'center', apiBase: '' },
     cache: { profile: null, repos: [], stats: null },
   };
 
@@ -74,6 +74,8 @@
   const logoCache = {};
   const attemptedLogos = new Set();
   const localImages = {}; // runtime map: imageItem.id -> data:image/...;base64,...
+  let arrangeMode = false;
+  const BENTO_LABELS = { hero: 'Profile', side: 'Rank & Stars', langs: 'Languages', stats: 'Stats', activity: 'Activity', quote: 'Quote', about: 'About' };
 
   /* ---------------- shapes ---------------- */
   function cookie(lobes, amp, n = 180) {
@@ -106,6 +108,8 @@
     for (const [k, v] of Object.entries(appScheme)) root.style.setProperty('--md-' + kebab(k), v);
     root.dataset.mode = st.mode;
     document.body.dataset.renderer = isClassic ? 'classic' : 'pixel';
+    document.body.dataset.layout = st.layout === 'modular' ? 'modular' : 'bento';
+    if ((isClassic || st.layout === 'modular') && arrangeMode) { arrangeMode = false; syncArrangeBtn(); }
     $('meta[name="theme-color"]').setAttribute('content', appScheme.surface);
     $('#modeBtn .icon').textContent = st.mode === 'dark' ? 'light_mode' : 'dark_mode';
     $('#ghBox').dataset.theme = previewMode;
@@ -334,13 +338,137 @@
     }
   }
 
+  function syncArrangeBtn() {
+    const btn = $('#arrangeBtn');
+    if (!btn) return;
+    btn.classList.toggle('btn-filled', arrangeMode);
+    btn.classList.toggle('btn-tonal', !arrangeMode);
+    btn.innerHTML = arrangeMode
+      ? '<span class="icon">check</span><span class="hide-sm">Done</span>'
+      : '<span class="icon">drag_indicator</span><span class="hide-sm">Arrange</span>';
+  }
+
+  function setArrangeMode(on) {
+    arrangeMode = Boolean(on) && state.style.renderer !== 'classic' && state.style.layout !== 'modular';
+    syncArrangeBtn();
+    if (arrangeMode) {
+      $$('[data-tab]').forEach(x => x.classList.toggle('selected', x.dataset.tab === 'preview'));
+      $('#ghBox').dataset.view = 'preview';
+    }
+    renderOutput(true);
+  }
+
+  function updateAboutCount() {
+    const el = $('#aboutCount');
+    if (!el) return;
+    const n = String(state.about.text || '').split('\n').map(l => l.trim()).filter(Boolean).length;
+    el.textContent = n > 4 ? `${n}/4 · first 4 shown` : `${n}/4`;
+    el.classList.toggle('warn', n > 4);
+  }
+
+  function buildArrangeBoard(item, data, previewMode) {
+    const opts = widgetOptsFromParams(item.params || {}, previewMode);
+    const rawHide = new Set(String(opts.hide || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
+    const showStreak = !rawHide.has('streak'), showGraph = !rawHide.has('graph');
+    const hide = new Set(rawHide);
+    if (hide.has('hero')) hide.add('side');
+    if (!showStreak && !showGraph) hide.add('activity');
+
+    const wrap = document.createElement('div');
+    wrap.style.width = '100%';
+    const bar = document.createElement('div');
+    bar.className = 'bento-bar';
+    bar.innerHTML = '<span class="bento-bar-left"><span class="icon">pan_tool</span>Drag widgets to reorder · click <b>S / M / L</b> to resize</span><span class="inline-actions"><button type="button" class="btn btn-text" data-ab="reset">Reset</button><button type="button" class="btn btn-text" data-ab="done">Done</button></span>';
+    wrap.appendChild(bar);
+
+    const board = document.createElement('div');
+    board.className = 'bento-board';
+    const packed = Widgets.packBentoRows(state.style.bentoLayout, hide, 840, 12, showStreak, showGraph);
+    for (const row of packed.rows) {
+      for (const it of row.items) {
+        const tile = document.createElement('div');
+        tile.className = 'bento-tile';
+        tile.draggable = true;
+        tile.dataset.tileId = it.id;
+        tile.style.gridColumn = `span ${it.span}`;
+        tile.style.aspectRatio = `${it.w} / ${row.h}`;
+        const img = document.createElement('img');
+        img.src = svgBlobUrl(Widgets.renderTile(it.id, it.w, row.h, data, opts));
+        img.alt = BENTO_LABELS[it.id] || it.id;
+        tile.appendChild(img);
+
+        const overlay = document.createElement('div');
+        overlay.className = 'bento-tile-bar';
+        overlay.innerHTML = `<span class="bento-handle"><span class="icon">drag_indicator</span>${esc(BENTO_LABELS[it.id] || it.id)}</span>
+          <span class="bento-sizes" data-sz-id="${it.id}">
+            <button type="button" data-sz="s" class="${it.size === 's' ? 'active' : ''}" title="Small">S</button>
+            <button type="button" data-sz="m" class="${it.size === 'm' ? 'active' : ''}" title="Normal">M</button>
+            <button type="button" data-sz="l" class="${it.size === 'l' ? 'active' : ''}" title="Wide">L</button>
+          </span>`;
+        tile.appendChild(overlay);
+        board.appendChild(tile);
+      }
+    }
+    wrap.appendChild(board);
+
+    bar.addEventListener('click', e => {
+      const b = e.target.closest('[data-ab]'); if (!b) return;
+      if (b.dataset.ab === 'done') setArrangeMode(false);
+      if (b.dataset.ab === 'reset') { state.style.bentoLayout = ''; save(); renderOutput(true); snackbar('Bento layout reset', 'restart_alt'); }
+    });
+    board.addEventListener('click', e => {
+      const sb = e.target.closest('[data-sz]'); if (!sb) return;
+      const id = sb.closest('[data-sz-id]').dataset.szId;
+      const list = Widgets.parseBentoLayout(state.style.bentoLayout);
+      const hit = list.find(x => x.id === id);
+      if (hit) { hit.size = sb.dataset.sz; state.style.bentoLayout = Widgets.serializeBentoLayout(list); save(); renderOutput(true); }
+    });
+    let dragId = null;
+    board.addEventListener('dragstart', e => {
+      if (e.target.closest('[data-sz]')) { e.preventDefault(); return; }
+      const t = e.target.closest('.bento-tile'); if (!t) return;
+      dragId = t.dataset.tileId;
+      t.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', dragId);
+    });
+    board.addEventListener('dragover', e => {
+      e.preventDefault();
+      $$('.drop-over', board).forEach(x => x.classList.remove('drop-over'));
+      const t = e.target.closest('.bento-tile');
+      if (t && t.dataset.tileId !== dragId) t.classList.add('drop-over');
+    });
+    board.addEventListener('drop', e => {
+      e.preventDefault();
+      const t = e.target.closest('.bento-tile');
+      if (dragId && t && t.dataset.tileId !== dragId) {
+        const list = Widgets.parseBentoLayout(state.style.bentoLayout);
+        const from = list.findIndex(x => x.id === dragId);
+        const to = list.findIndex(x => x.id === t.dataset.tileId);
+        if (from >= 0 && to >= 0) {
+          const [moved] = list.splice(from, 1);
+          list.splice(to, 0, moved);
+          state.style.bentoLayout = Widgets.serializeBentoLayout(list);
+          save(); renderOutput(true);
+        }
+      }
+      dragId = null;
+    });
+    board.addEventListener('dragend', () => { dragId = null; $$('.dragging,.drop-over', board).forEach(x => x.classList.remove('dragging', 'drop-over')); });
+    return wrap;
+  }
+
   let lastMd = '', lastKey = '', previewTimer;
   function renderOutput(immediate) {
     const md = Gen.build(state, assetScheme);
     const previewMode = effectivePreviewMode();
     const cs = state.cache.stats;
-    const localSig = Object.entries(localImages).map(([k, v]) => `${k}:${v.length}`).join(',');
-    const key = `${md}|${previewMode}|${avatarDataUri.length}|${state.style.renderer}|${Object.keys(logoCache).length}|${localSig}|${cs ? (cs.hasGraph ? 'g' : 'r') + (cs.totalContributions || 0) : 'n'}`;
+    // Include full local/remote image metadata so shape/border changes on local uploads repaint immediately
+    const imgSig = (state.images && state.images.list || [])
+      .map(im => `${im.id}:${im.shape}:${im.border}:${im.size}:${im.caption}:${im.fit || ''}:${(im.url || '').trim()}:${(localImages[im.id] || '').length}`)
+      .join(';');
+    const lySig = `${arrangeMode ? 'A' : 'V'}:${state.style.bentoLayout || ''}`;
+    const key = `${md}|${previewMode}|${avatarDataUri.length}|${state.style.renderer}|${Object.keys(logoCache).length}|${imgSig}|${lySig}|${cs ? (cs.hasGraph ? 'g' : 'r') + (cs.totalContributions || 0) : 'n'}`;
     $('#ghUser').textContent = (state.username || 'username').trim() || 'username';
     if (md !== lastMd) {
       lastMd = md;
@@ -365,10 +493,14 @@
           const r = document.createElement('div');
           if (row.kind === 'single') {
             r.className = 'px-row single' + alignCls;
-            const img = document.createElement('img');
-            img.src = svgBlobUrl(renderPixelWidget(row.item, data, previewMode));
-            img.alt = row.item.alt;
-            r.appendChild(img);
+            if (arrangeMode && row.item.widget === 'bento') {
+              r.appendChild(buildArrangeBoard(row.item, data, previewMode));
+            } else {
+              const img = document.createElement('img');
+              img.src = svgBlobUrl(renderPixelWidget(row.item, data, previewMode));
+              img.alt = row.item.alt;
+              r.appendChild(img);
+            }
           } else if (row.kind === 'visitor') {
             r.className = 'px-row visitor' + alignCls;
             const img = document.createElement('img');
@@ -488,6 +620,7 @@
     });
     const sw = $('#stackShapeWrap');
     if (sw) sw.hidden = state.skills.style === 'pills';
+    updateAboutCount();
   }
 
   function onChange(path, fromUser = true) {
@@ -495,6 +628,7 @@
     if (path === 'style.fromAvatar' && state.style.fromAvatar && state.cache.profile) extractAvatar(state.cache.profile.avatar_url);
     if (path.startsWith('style.')) { applyTheme(); syncInputs(); }
     if (path.endsWith('.enabled') || path === 'skills.style') updateSectionStates();
+    if (path === 'about.text') updateAboutCount();
     save();
     renderOutput();
   }
@@ -573,7 +707,7 @@
   }
 
   /* ---------------- framed custom images ---------------- */
-  const IMG_FRAMES = [...SHAPES_META, ['banner', 'Wide banner']];
+  const IMG_FRAMES = [...SHAPES_META.map(([k, l]) => (k === 'pill' ? [k, 'Pill (tilted)'] : [k, l])), ['banner', 'Wide banner']];
   function renderImages() {
     const list = state.images.list || [];
     const frameOpts = cur => IMG_FRAMES.map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${l}</option>`).join('');
@@ -665,7 +799,7 @@
         const tag = $('.img-tag', hit.card);
         if (tag) tag.innerHTML = el.value.trim() ? '<span class="icon">cloud_done</span>Live via Vercel' : localImages[hit.item.id] ? '<span class="icon">folder</span>Local file · upload downloaded SVG to ./assets/' : '<span class="icon">image</span>No image yet';
       }
-      renderOutput();
+      renderOutput(el.tagName === 'SELECT');
     };
     host.addEventListener('input', updateField);
     host.addEventListener('change', async e => {
@@ -1011,6 +1145,12 @@
       if (state.style.assetMode === 'auto') renderOutput(true);
     });
     $('#paletteBtn').addEventListener('click', () => flashSection('style'));
+    const ab = $('#arrangeBtn');
+    if (ab) ab.addEventListener('click', () => setArrangeMode(!arrangeMode));
+    const aj = $('#arrangeJump');
+    if (aj) aj.addEventListener('click', () => { setArrangeMode(true); $('#preview').scrollIntoView({ behavior: 'smooth' }); });
+    const lr = $('#layoutResetBtn');
+    if (lr) lr.addEventListener('click', () => { state.style.bentoLayout = ''; save(); renderOutput(true); snackbar('Bento layout reset', 'restart_alt'); });
     const dj = $('#deployJump');
     if (dj) dj.addEventListener('click', () => { flashSection('style'); const i = $('#apiBaseInput'); if (i) i.focus(); });
     if (location.protocol === 'https:') {
@@ -1028,6 +1168,7 @@
     $$('[data-tab]').forEach(b => b.addEventListener('click', () => {
       $$('[data-tab]').forEach(x => x.classList.toggle('selected', x === b));
       $('#ghBox').dataset.view = b.dataset.tab;
+      if (b.dataset.tab === 'code' && arrangeMode) { arrangeMode = false; syncArrangeBtn(); renderOutput(true); }
     }));
 
     const qp = new URLSearchParams(location.search).get('u');

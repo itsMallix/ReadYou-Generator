@@ -70,7 +70,7 @@
     const nameParam = (name && name !== (profile.name || profile.login || '')) ? name : undefined;
     const bioParam = (bio && bio !== (profile.bio || '').replace(/\s+/g, ' ').trim()) ? bio : undefined;
     const quoteText = tpl((s.header.quote || '').trim(), ctx);
-    const aboutItems = String(s.about.text || '').split('\n').map(l => l.trim().replace(/^[-*]\s+/, '')).filter(Boolean).map(l => tpl(l, ctx)).slice(0, 5);
+    const aboutItems = String(s.about.text || '').split('\n').map(l => l.trim().replace(/^[-*]\s+/, '')).filter(Boolean).map(l => tpl(l, ctx)).slice(0, 4);
     const aboutParam = aboutItems.length ? aboutItems.join('|') : undefined;
     const aboutTitle = stripLeadEmoji(s.about.title) || 'About';
     const statsTitleRaw = stripLeadEmoji(s.stats.title) || 'GitHub stats';
@@ -95,12 +95,17 @@
       if (!showQuote) hide.push('quote');
       if (!showAbout) hide.push('about');
       if (hide.length < 7) {
+        const defLy = 'h:m,r:s,l:m,s:m,a:l,q:s,b:m';
+        const curLy = (s.style && s.style.bentoLayout && global.Widgets)
+          ? global.Widgets.serializeBentoLayout(s.style.bentoLayout)
+          : '';
         rows.push({
           kind: 'single',
           item: {
             widget: 'bento', alt: `${ctx.name}'s Material You GitHub bento`, width: '100%',
             params: {
               ...baseParams, u, frame, av, rk, hs, ss, ls, bl, os,
+              ly: curLy && curLy !== defLy ? curLy : undefined,
               name: nameParam, bio: bioParam,
               statsTitle: showStats ? statsTitle : undefined,
               quote: showQuote && quoteText ? quoteText : undefined,
