@@ -1,8 +1,9 @@
 /* ==========================================================================
-   README You — Material 3 Expressive / Pixel SVG widget renderer
+   README You — Material 3 Expressive / Pixel / Caelestia SVG widget renderer
    Universal module: runs in browser (window.Widgets) and Node.js (Vercel API).
-   Zero external dependencies; every icon & display numeral is pure SVG path
-   so output renders crisply inside GitHub's <img> SVG sandbox.
+   Zero external runtime deps; GitHub-safe SVG (no <script>, no external fonts,
+   no external <image href>). Official tech logos are inlined as monochrome
+   <path> tinted in the active Material You palette.
    ========================================================================== */
 (function (global) {
   'use strict';
@@ -11,13 +12,16 @@
   const DATA = (typeof module !== 'undefined' && module.exports) ? require('./data.js') : global.RY_DATA;
   const SKILL_LABEL = Object.fromEntries((DATA && DATA.SKILLS) || []);
   const SOCIAL_MAP = Object.fromEntries(((DATA && DATA.SOCIALS) || []).map(s => [s.key, s]));
+  const LANG_MAP = (DATA && DATA.LANG_MAP) || {};
 
   const FONT_UI = "ui-rounded,'SF Pro Rounded','Nunito','Rubik','Segoe UI',system-ui,-apple-system,sans-serif";
   const FONT_DISP = "'Gabarito',ui-rounded,'SF Pro Rounded','Rubik','Segoe UI',system-ui,sans-serif";
   const FONT_MONO = "'JetBrains Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace";
 
   const VARIANT_ALIAS = { ts: 'tonalSpot', vb: 'vibrant', ex: 'expressive', fd: 'fidelity', mo: 'monochrome' };
-  const SHAPES = ['cookie', 'squircle', 'octagon', 'clover', 'arch', 'pill'];
+  const SHAPES = ['cookie', 'hexagon', 'clover', 'flower', 'burst', 'pentagon', 'octagon', 'squircle', 'circle', 'arch', 'gem', 'pill'];
+  const SPIN_SHAPES = new Set(['cookie', 'burst', 'flower', 'clover']);
+  const SAFE_PATH_RE = /^M[0-9eE.,+\-\sAaCcHhLlMmQqSsTtVvZz]+$/;
 
   /* ---------------- utilities ---------------- */
   const esc = s => String(s ?? '')
@@ -38,6 +42,7 @@
     const k = VARIANT_ALIAS[v] || v;
     return M3.VARIANTS[k] ? k : 'tonalSpot';
   };
+  const normShape = (s, fallback = 'cookie') => (SHAPES.includes(s) ? s : fallback);
   function uid(str) {
     let h = 2166136261;
     for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
@@ -54,11 +59,18 @@
       .replace(/\s+/g, ' ')
       .trim();
   }
+  function stripLeadEmoji(s) {
+    return String(s || '').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\u2600-\u27BF\s]+/u, '').trim();
+  }
+  function langToId(name) {
+    if (!name) return '';
+    return LANG_MAP[name] || String(name).toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
   function charWidth(ch) {
     if (' ilIjtfr1.,;:\'|!'.includes(ch)) return 0.34;
     if ('mwMW@#%&QOG'.includes(ch)) return 0.82;
     if (ch >= 'A' && ch <= 'Z') return 0.68;
-    if (ch.codePointAt(0) > 0x2000) return 1.05; // emoji / CJK
+    if (ch.codePointAt(0) > 0x2000) return 1.05;
     return 0.56;
   }
   function measure(text, size) {
@@ -101,14 +113,14 @@
     if (cur && lines.length < maxLines) lines.push(cur);
     return lines;
   }
-  function safeAvatarUri(uri) {
+  function safeDataUri(uri) {
     const s = String(uri || '').trim();
     return /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s) ? s : '';
   }
 
-  /* ---------------- M3 Expressive shape paths (centered at 0,0) ---------------- */
+  /* ---------------- 12 M3 Expressive shape paths (centered at 0,0) ---------------- */
   function cookiePath(r, lobes = 10, amp = 0.085, steps = null, rot = 0) {
-    const n = steps || (r < 12 ? 36 : r < 34 ? 60 : 88);
+    const n = steps || (r < 12 ? 36 : r < 36 ? 60 : 88);
     const pts = [];
     for (let i = 0; i < n; i++) {
       const t = (i / n) * Math.PI * 2;
@@ -118,7 +130,7 @@
     return `M${pts[0]}L${pts.slice(1).join('L')}Z`;
   }
 
-  function roundedPolyPath(r, sides = 3, cornerR = 14, rot = -Math.PI / 2) {
+  function roundedPolyPath(r, sides = 6, cornerR = 14, rot = -Math.PI / 2) {
     const verts = [];
     for (let i = 0; i < sides; i++) {
       const a = rot + (i / sides) * Math.PI * 2;
@@ -132,7 +144,7 @@
       const v1x = prev[0] - curr[0], v1y = prev[1] - curr[1];
       const v2x = next[0] - curr[0], v2y = next[1] - curr[1];
       const l1 = Math.hypot(v1x, v1y), l2 = Math.hypot(v2x, v2y);
-      const cr = Math.min(cornerR, l1 * 0.45, l2 * 0.45);
+      const cr = Math.min(cornerR, l1 * 0.46, l2 * 0.46);
       const p1x = curr[0] + (v1x / l1) * cr, p1y = curr[1] + (v1y / l1) * cr;
       const p2x = curr[0] + (v2x / l2) * cr, p2y = curr[1] + (v2y / l2) * cr;
       d += (i === 0 ? `M${p1x.toFixed(1)},${p1y.toFixed(1)}` : `L${p1x.toFixed(1)},${p1y.toFixed(1)}`);
@@ -141,11 +153,12 @@
     return d + 'Z';
   }
 
-  function cloverPath(r) {
-    return cookiePath(r, 4, 0.145, null, Math.PI / 4);
+  function rectPath(w, h, rx) {
+    const x = -w / 2, y = -h / 2, r = Math.min(rx, w / 2, h / 2);
+    return `M${x + r},${y}H${x + w - r}A${r},${r} 0 0 1 ${x + w},${y + r}V${y + h - r}A${r},${r} 0 0 1 ${x + w - r},${y + h}H${x + r}A${r},${r} 0 0 1 ${x},${y + h - r}V${y + r}A${r},${r} 0 0 1 ${x + r},${y}Z`;
   }
 
-  function archPath(w, h, rb = 10) {
+  function archPath(w, h, rb) {
     const x0 = -w / 2, y0 = -h / 2, x1 = w / 2, y1 = h / 2, rt = Math.min(w / 2, h - rb);
     return `M${x0 + rt},${y0}A${rt},${rt} 0 0 1 ${x1},${y0 + rt}L${x1},${y1 - rb}Q${x1},${y1} ${x1 - rb},${y1}L${x0 + rb},${y1}Q${x0},${y1} ${x0},${y1 - rb}L${x0},${y0 + rt}A${rt},${rt} 0 0 1 ${x0 + rt},${y0}Z`;
   }
@@ -155,27 +168,76 @@
     return `M0,${-r}C${q},${-q} ${q},${-q} ${r},0C${q},${q} ${q},${q} 0,${r}C${-q},${q} ${-q},${q} ${-r},0C${-q},${-q} ${-q},${-q} 0,${-r}Z`;
   }
 
-  function shapeEl(shape, r, fill, extra = '') {
+  function shapePath(shape, r) {
     switch (shape) {
-      case 'cookie': return `<path d="${cookiePath(r, 9, 0.09)}" fill="${fill}" ${extra}/>`;
-      case 'clover': return `<path d="${cloverPath(r)}" fill="${fill}" ${extra}/>`;
-      case 'octagon': return `<path d="${roundedPolyPath(r, 8, r * 0.28, Math.PI / 8)}" fill="${fill}" ${extra}/>`;
-      case 'triangle': return `<path d="${roundedPolyPath(r, 3, r * 0.42, -Math.PI / 2)}" fill="${fill}" ${extra}/>`;
-      case 'diamond': return `<path d="${roundedPolyPath(r, 4, r * 0.34, 0)}" fill="${fill}" ${extra}/>`;
-      case 'arch': return `<path d="${archPath(r * 1.8, r * 1.92, r * 0.34)}" fill="${fill}" ${extra}/>`;
-      case 'circle': return `<circle r="${r}" fill="${fill}" ${extra}/>`;
-      case 'pill': return `<rect x="${-r * 1.15}" y="${-r * 0.84}" width="${r * 2.3}" height="${r * 1.68}" rx="${r * 0.84}" fill="${fill}" ${extra}/>`;
+      case 'cookie': return cookiePath(r, 10, 0.085);
+      case 'burst': return cookiePath(r, 14, 0.065);
+      case 'clover': return cookiePath(r, 4, 0.16, null, Math.PI / 4);
+      case 'flower': return cookiePath(r, 6, 0.125);
+      case 'hexagon': return roundedPolyPath(r * 1.03, 6, r * 0.36, 0);
+      case 'pentagon': return roundedPolyPath(r * 1.05, 5, r * 0.38, -Math.PI / 2);
+      case 'octagon': return roundedPolyPath(r * 1.02, 8, r * 0.28, Math.PI / 8);
+      case 'triangle': return roundedPolyPath(r * 1.08, 3, r * 0.44, -Math.PI / 2);
+      case 'gem':
+      case 'diamond': return roundedPolyPath(r * 1.04, 4, r * 0.36, 0);
+      case 'arch': return archPath(r * 1.82, r * 1.92, r * 0.34);
+      case 'circle': return `M${r},0A${r},${r} 0 1 0 ${-r},0A${r},${r} 0 1 0 ${r},0Z`;
+      case 'pill': return rectPath(r * 2.3, r * 1.62, r * 0.81);
       case 'squircle':
-      default: return `<rect x="${-r * 0.92}" y="${-r * 0.92}" width="${r * 1.84}" height="${r * 1.84}" rx="${r * 0.56}" fill="${fill}" ${extra}/>`;
+      default: return rectPath(r * 1.84, r * 1.84, r * 0.58);
     }
   }
 
+  function shapeEl(shape, r, fill, extra = '') {
+    return `<path d="${shapePath(shape, r)}" fill="${fill}" ${extra}/>`;
+  }
+
+  /** Caelestia-style rounded polygon / shape filled from bottom with wavy liquid. */
+  function liquidShape(shape, r, pct, bg, fill, id, anim = true) {
+    const p = clamp(pct, 0.1, 0.96);
+    const clipId = `${id}-lq`;
+    const topY = r - 2 * r * p;
+    const amp = Math.max(2.2, r * 0.065);
+    const wl = Math.max(20, r * 1.05);
+    const half = wl / 2;
+    const steps = Math.ceil((r * 2 + wl * 2) / half) + 1;
+    const k = half * 0.4;
+    let d = `M${(-r - wl).toFixed(1)},${topY.toFixed(1)}`;
+    for (let i = 0; i < steps; i++) {
+      const x0 = -r - wl + i * half, x1 = x0 + half;
+      const dir = i % 2 === 0 ? -1 : 1;
+      d += `C${(x0 + k).toFixed(1)},${(topY + dir * amp).toFixed(1)} ${(x1 - k).toFixed(1)},${(topY + dir * amp).toFixed(1)} ${x1.toFixed(1)},${topY.toFixed(1)}`;
+    }
+    d += `V${(r + 12).toFixed(1)}H${(-r - wl).toFixed(1)}Z`;
+    const cls = anim ? ' class="wave-slow"' : '';
+    return `<defs><clipPath id="${clipId}">${shapeEl(shape, r, '#fff')}</clipPath></defs>
+      ${shapeEl(shape, r, bg)}
+      <g clip-path="url(#${clipId})">
+        <path d="${d}" fill="${fill}" opacity="0.34" transform="translate(8,3)"/>
+        <path d="${d}" fill="${fill}" opacity="0.88"${cls}/>
+      </g>`;
+  }
+
+  /** Caelestia-style circular arc progress gauge (centered at 0,0). */
+  function arcGauge(r, sw, pct, track, fill, openDeg = 76) {
+    const p = clamp(pct, 0.03, 1);
+    const sweep = 360 - openDeg;
+    const circ = 2 * Math.PI * r;
+    const arcLen = circ * (sweep / 360);
+    const valLen = arcLen * p;
+    const startAngle = 90 + openDeg / 2;
+    return `<g transform="rotate(${startAngle})">
+      <circle r="${r}" fill="none" stroke="${track}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${arcLen.toFixed(1)} ${circ.toFixed(1)}"/>
+      <circle r="${r}" fill="none" stroke="${fill}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${valLen.toFixed(1)} ${circ.toFixed(1)}"/>
+    </g>`;
+  }
+
   /** Smooth sine-wave path from x=0 to x=width centered around y=0. */
-  function wavyPath(width, amp = 3.5, waveLen = 22) {
+  function wavyPath(width, amp = 3.5, waveLen = 20) {
     const half = waveLen / 2;
     const steps = Math.ceil(width / half) + 2;
     const k = half * 0.38;
-    let d = `M0,0`;
+    let d = 'M0,0';
     for (let i = 0; i < steps; i++) {
       const x0 = i * half, x1 = (i + 1) * half;
       const dir = i % 2 === 0 ? -1 : 1;
@@ -184,14 +246,13 @@
     return d;
   }
 
-  /** Android 16 style wavy progress bar with vertical rounded thumb. */
   function wavyProgress(x, y, w, ratio, P, id, anim = true, opts = {}) {
     const pct = opts.thumb === false ? clamp(ratio, 0, 1) : clamp(ratio, 0.06, 0.96);
-    const amp = opts.amp ?? 3.6;
+    const amp = opts.amp ?? 3.4;
     const waveLen = opts.waveLen ?? 20;
     const color = opts.color || P.a1;
     const track = opts.track || P.line;
-    const sw = opts.strokeWidth ?? 3.2;
+    const sw = opts.strokeWidth ?? 3;
     const split = w * pct;
     const gap = opts.thumb === false ? 0 : 7;
     const activeW = Math.max(0, split - gap);
@@ -208,13 +269,12 @@
       parts.push(`<g clip-path="url(#${clipId})"><path d="${wavyPath(w + waveLen * 2, amp, waveLen)}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"${cls}/></g>`);
     }
     if (opts.thumb !== false) {
-      parts.push(`<rect x="${(split - 2.4).toFixed(1)}" y="-9" width="4.8" height="18" rx="2.4" fill="${color}"/>`);
+      parts.push(`<rect x="${(split - 2.2).toFixed(1)}" y="-8.5" width="4.4" height="17" rx="2.2" fill="${color}"/>`);
     }
     parts.push('</g>');
     return parts.join('');
   }
 
-  /* ---------------- Expressive quote marks (2 crisp droplets) ---------------- */
   function quoteMark(x, y, scale, fill, close = false) {
     const flip = close ? ` scale(${scale})` : ` scale(${-scale},${-scale})`;
     return `<g transform="translate(${x},${y})${flip}" fill="${fill}">
@@ -223,7 +283,7 @@
     </g>`;
   }
 
-  /* ---------------- Chunky geometric vector display digits (16x24 grid) ---------------- */
+  /* ---------------- Display numerals: round / tall / dots (5x7 matrix) ---------------- */
   const GLYPHS = {
     '0': { w: 17.5, p: ['M8,3.2 C11.2,3.2 13,5.4 13,9 L13,15 C13,18.6 11.2,20.8 8,20.8 C4.8,20.8 3,18.6 3,15 L3,9 C3,5.4 4.8,3.2 8,3.2 Z'] },
     '1': { w: 12.5, p: ['M4.2,7 L8,3.2 L8,20.8'] },
@@ -252,20 +312,75 @@
     ' ': { w: 6.5 },
   };
 
-  function digitsWidth(str, height) {
-    const sc = height / 24;
+  // Compact 4x6 dot-matrix bitmaps (Nothing / image-1 style)
+  const DOTS = {
+    '0': ['0110', '1001', '1001', '1001', '1001', '0110'],
+    '1': ['010', '110', '010', '010', '010', '111'],
+    '2': ['0110', '1001', '0010', '0100', '1000', '1111'],
+    '3': ['1110', '0001', '0110', '0001', '0001', '1110'],
+    '4': ['1001', '1001', '1111', '0001', '0001', '0001'],
+    '5': ['1111', '1000', '1110', '0001', '0001', '1110'],
+    '6': ['0110', '1000', '1110', '1001', '1001', '0110'],
+    '7': ['1111', '0001', '0010', '0100', '0100', '0100'],
+    '8': ['0110', '1001', '0110', '1001', '1001', '0110'],
+    '9': ['0110', '1001', '0111', '0001', '0001', '0110'],
+    '.': ['0', '0', '0', '0', '0', '1'],
+    '+': ['000', '010', '111', '010', '000', '000'],
+    '%': ['1001', '0010', '0100', '0100', '1001', '0000'],
+    'k': ['100', '101', '110', '110', '101', '101'],
+    'M': ['10001', '11011', '10101', '10001', '10001', '10001'],
+    'd': ['001', '001', '011', '101', '101', '011'],
+    'y': ['000', '101', '101', '010', '010', '010'],
+    'S': ['0111', '1000', '0110', '0001', '0001', '1110'],
+    'A': ['0110', '1001', '1111', '1001', '1001', '1001'],
+    'B': ['1110', '1001', '1110', '1001', '1001', '1110'],
+    'C': ['0111', '1000', '1000', '1000', '1000', '0111'],
+    ' ': ['0', '0', '0', '0', '0', '0'],
+  };
+
+  function digitsWidth(str, height, style = 'round') {
+    const s = String(str);
+    if (style === 'dots') {
+      const step = height / 6.2;
+      let cols = 0;
+      for (const ch of s) cols += ((DOTS[ch] || DOTS['0'])[0].length) + 1;
+      return Math.max(0, cols - 1) * step;
+    }
+    const sx = (height / 24) * (style === 'tall' ? 0.68 : 1);
     let total = 0;
-    for (const ch of String(str)) total += (GLYPHS[ch] ? GLYPHS[ch].w : 14);
-    return Math.max(0, total - 1.5) * sc;
+    for (const ch of s) total += (GLYPHS[ch] ? GLYPHS[ch].w : 14);
+    return Math.max(0, total - 1.5) * sx;
   }
 
-  function drawDigits(str, x, y, height, fill, align = 'left', swBase = 4.35) {
+  function drawDigits(str, x, y, height, fill, align = 'left', swBase = 4.35, style = 'round') {
     const s = String(str);
-    const sc = height / 24;
-    const totalW = digitsWidth(s, height);
+    if (style === 'dots') {
+      const step = height / 6.2;
+      const r = step * 0.4;
+      const totalW = digitsWidth(s, height, 'dots');
+      const startX = align === 'center' ? x - totalW / 2 : align === 'right' ? x - totalW : x;
+      let col = 0;
+      const out = [`<g transform="translate(${startX.toFixed(1)},${(y + step * 0.55).toFixed(1)})" fill="${fill}">`];
+      for (const ch of s) {
+        const bm = DOTS[ch] || DOTS['0'];
+        for (let row = 0; row < bm.length; row++) {
+          for (let c = 0; c < bm[row].length; c++) {
+            if (bm[row][c] === '1') {
+              out.push(`<circle cx="${((col + c) * step + r).toFixed(1)}" cy="${(row * step).toFixed(1)}" r="${r.toFixed(2)}"/>`);
+            }
+          }
+        }
+        col += bm[0].length + 1;
+      }
+      out.push('</g>');
+      return out.join('');
+    }
+    const sy = height / 24;
+    const sx = sy * (style === 'tall' ? 0.68 : 1);
+    const totalW = digitsWidth(s, height, style);
     const startX = align === 'center' ? x - totalW / 2 : align === 'right' ? x - totalW : x;
     let cx = 0;
-    const out = [`<g transform="translate(${startX.toFixed(1)},${y.toFixed(1)}) scale(${sc.toFixed(3)})" stroke-linecap="round" stroke-linejoin="round">`];
+    const out = [`<g transform="translate(${startX.toFixed(1)},${y.toFixed(1)}) scale(${sx.toFixed(3)},${sy.toFixed(3)})" stroke-linecap="round" stroke-linejoin="round">`];
     for (const ch of s) {
       const g = GLYPHS[ch];
       if (!g) { cx += 12; continue; }
@@ -278,7 +393,7 @@
     return out.join('');
   }
 
-  /* ---------------- Inline vector icons (24x24 viewBox) ---------------- */
+  /* ---------------- Inline vector UI & social icons (24x24 viewBox) ---------------- */
   const ICONS = {
     star: '<path d="M12 2.6l2.8 5.7 6.3.9-4.5 4.4 1.1 6.2L12 16.8l-5.7 3 1.1-6.2-4.5-4.4 6.3-.9z"/>',
     book: '<path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v19.5a.5.5 0 0 1-.8.4L16 20.2l-2.2 1.7a.5.5 0 0 1-.8-.4V19H7.5A2.5 2.5 0 0 1 5 16.5zM7.5 15.5a1 1 0 0 0 0 2H17v-2z"/>',
@@ -290,11 +405,15 @@
     pin: '<path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/>',
     work: '<path d="M9 4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4zm2 0v2h2V4z"/>',
     code: '<path d="M8.7 16.3L4.4 12l4.3-4.3-1.4-1.4L1.6 12l5.7 5.7zm6.6 0l4.3-4.3-4.3-4.3 1.4-1.4L22.4 12l-5.7 5.7z"/>',
+    terminal: '<path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm2.5 4.2L5.2 10.5 7.7 13l-2.5 2.5 1.3 1.3L10.3 13zm5.5 6.3h6v-1.8h-6z"/>',
     sparkle: '<path d="M12 2l2.1 6.9L21 11l-6.9 2.1L12 20l-2.1-6.9L3 11l6.9-2.1z"/>',
     bolt: '<path d="M13 2L4 14h6l-1 8 11-13h-6.5z"/>',
     check: '<path d="M9 16.6L4.4 12l1.4-1.4L9 13.8l9.2-9.2 1.4 1.4z"/>',
     arrowUR: '<path d="M7 7h10v10h-2v-6.6l-7.3 7.3-1.4-1.4L13.6 9H7z"/>',
-    compass: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.6 5.4l-2.4 6.8-6.8 2.4 2.4-6.8z"/>',
+    chevron: '<path d="M9.3 6.3L15 12l-5.7 5.7-1.4-1.4L12.2 12 7.9 7.7z"/>',
+    chat: '<path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-5 4V6a2 2 0 0 1 2-2zm3 6v2h10v-2zm0-3v2h7V7z"/>',
+    heart: '<path d="M12 20.5l-1.4-1.3C5.4 14.5 2 11.4 2 7.6 2 4.5 4.4 2 7.5 2c1.7 0 3.4.8 4.5 2.1A6 6 0 0 1 16.5 2C19.6 2 22 4.5 22 7.6c0 3.8-3.4 6.9-8.6 11.6z"/>',
+    image: '<path fill-rule="evenodd" d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 2v9.6l3.8-4.2 3.4 4 2.4-2.8L19 16.4V5H5zm3.8 4.4A1.7 1.7 0 1 1 8.8 6a1.7 1.7 0 0 1 0 3.4z"/>',
     calendar: '<path d="M7 2h2v2h6V2h2v2h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2zm-2 7v10h14V9z"/>',
     website: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm7.8 9h-3.1a15 15 0 0 0-1.4-5.7A8 8 0 0 1 19.8 11zM12 4.1c1 1.4 1.9 3.9 2.2 6.9H9.8c.3-3 1.2-5.5 2.2-6.9zM8.7 5.3A15 15 0 0 0 7.3 11H4.2a8 8 0 0 1 4.5-5.7zM4.2 13h3.1a15 15 0 0 0 1.4 5.7A8 8 0 0 1 4.2 13zm7.8 6.9c-1-1.4-1.9-3.9-2.2-6.9h4.4c-.3 3-1.2 5.5-2.2 6.9zm3.3-1.2A15 15 0 0 0 16.7 13h3.1a8 8 0 0 1-4.5 5.7z"/>',
     email: '<path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm8 7.5L20 7H4zm0 2.4L4 9.4V17h16V9.4z"/>',
@@ -312,13 +431,58 @@
     link: '<path d="M3.9 12a3.1 3.1 0 0 1 3.1-3.1h4V7H7a5 5 0 0 0 0 10h4v-1.9H7A3.1 3.1 0 0 1 3.9 12zM8 13h8v-2H8zm9-6h-4v1.9h4a3.1 3.1 0 0 1 0 6.2h-4V17h4a5 5 0 0 0 0-10z"/>',
   };
 
+  // Exact minimal offline fallbacks (24x24) when Simple Icons CDN hasn't responded yet
+  const FALLBACK_LOGOS = {
+    arch: '<path d="M12 1.8c-.9 2.2-1.6 3.8-2.6 5.9.7.7 1.6 1.5 2.9 2.4-1.4-.6-2.4-1.2-3.2-1.8C7.6 11.4 5.2 16 2 22c3.2-1.8 5.8-2.9 8.3-3.3-.1-.5-.2-1-.2-1.5 0-2 .9-3.5 1.9-3.5s1.9 1.5 1.9 3.5c0 .5-.1 1-.2 1.5 2.5.4 5.1 1.5 8.3 3.3-3.2-6-5.6-10.6-7.1-13.7-.8.6-1.8 1.2-3.2 1.8 1.3-.9 2.2-1.7 2.9-2.4-1-2.1-1.7-3.7-2.6-5.9z"/>',
+    vercel: '<path d="M12 2.4L23.2 21.6H.8z"/>',
+    vue: '<path d="M2 3h4l6 10.4L18 3h4L12 20.4zm5.8 0h2.8L12 5.4 13.4 3h2.8L12 10.2z"/>',
+    flutter: '<path d="M14.3 2L4.2 12.1l3.1 3.1L20.5 2zm0 9.4L8.9 16.8l5.4 5.4h6.2l-5.4-5.4 5.4-5.4z"/>',
+    react: '<circle cx="12" cy="12" r="2.1"/><ellipse cx="12" cy="12" rx="10" ry="3.8" fill="none" stroke="currentColor" stroke-width="1.5"/><ellipse cx="12" cy="12" rx="10" ry="3.8" fill="none" stroke="currentColor" stroke-width="1.5" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="3.8" fill="none" stroke="currentColor" stroke-width="1.5" transform="rotate(120 12 12)"/>',
+    kotlin: '<path d="M3 3h18l-9 9 9 9H3z"/>',
+    github: ICONS.github,
+    bash: ICONS.terminal,
+    powershell: ICONS.terminal,
+    vite: ICONS.bolt,
+  };
+
   function icon(name, cx, cy, size, fill) {
     const body = ICONS[name] || ICONS.sparkle;
     const sc = size / 24;
-    return `<g transform="translate(${(cx - size / 2).toFixed(1)},${(cy - size / 2).toFixed(1)}) scale(${sc.toFixed(3)})" fill="${fill}">${body}</g>`;
+    return `<g transform="translate(${(cx - size / 2).toFixed(1)},${(cy - size / 2).toFixed(1)}) scale(${sc.toFixed(3)})" fill="${fill}" color="${fill}">${body}</g>`;
   }
 
-  /* ---------------- Rank heuristic ---------------- */
+  /** Draw a monochrome Material You tech/language logo centered at (cx, cy). */
+  function drawLogo(id, cx, cy, size, fill, logos) {
+    const key = String(id || '').toLowerCase().trim();
+    const fetched = logos && logos[key];
+    if (fetched && SAFE_PATH_RE.test(fetched)) {
+      const sc = size / 24;
+      return `<g transform="translate(${(cx - size / 2).toFixed(1)},${(cy - size / 2).toFixed(1)}) scale(${sc.toFixed(3)})" fill="${fill}"><path d="${fetched}"/></g>`;
+    }
+    if (FALLBACK_LOGOS[key]) {
+      const sc = size / 24;
+      return `<g transform="translate(${(cx - size / 2).toFixed(1)},${(cy - size / 2).toFixed(1)}) scale(${sc.toFixed(3)})" fill="${fill}" color="${fill}">${FALLBACK_LOGOS[key]}</g>`;
+    }
+    // Crisp monogram fallback (never looks like a broken shape)
+    const raw = SKILL_LABEL[key] || key.toUpperCase();
+    const abbr = key === 'cpp' ? 'C++' : key === 'cs' ? 'C#' : key.length <= 2 ? key.toUpperCase() : raw.slice(0, 2).toUpperCase();
+    const fs = Math.max(8, size * (abbr.length > 2 ? 0.5 : 0.62));
+    return `<text x="${cx.toFixed(1)}" y="${(cy + fs * 0.36).toFixed(1)}" text-anchor="middle" font-family="${FONT_DISP}" font-size="${fs.toFixed(1)}" font-weight="800" fill="${fill}">${esc(abbr)}</text>`;
+  }
+
+  function bulletIconFor(text, idx) {
+    const t = String(text || '').toLowerCase();
+    if (/\b(work|build|mak|dev|creat|ship|current|project)\w*/.test(t)) return 'bolt';
+    if (/\b(learn|study|explor|read|practic)\w*/.test(t)) return 'sparkle';
+    if (/\b(ask|chat|talk|discuss|collab|dm)\w*/.test(t)) return 'chat';
+    if (/\b(code|cod|writ|linux|arch|hyprland|rice|nvim|vim|rust|open source|foss)\w*/.test(t)) return 'code';
+    if (/\b(based|from|live|locat|city|indonesia|jakarta|jawi)\w*/.test(t)) return 'pin';
+    if (/\b(company|team|office|engineer at|working at)\w*/.test(t)) return 'work';
+    if (/\b(mail|reach|contact|hire)\w*/.test(t)) return 'email';
+    if (/\b(fun|fact|favorite|love|enjoy|music|game|coffee)\w*/.test(t)) return 'heart';
+    return ['sparkle', 'bolt', 'code', 'star', 'heart'][idx % 5];
+  }
+
   function computeRank(d) {
     const score = (d.commits || 0) * 1 + (d.stars || 0) * 8 + (d.followers || 0) * 4 + (d.prs || 0) * 10 + (d.repos || 0) * 3 + (d.forks || 0) * 4;
     if (score >= 4000) return { label: 'S', pct: 0.96 };
@@ -333,7 +497,9 @@
     const seed = normSeed(opts.seed);
     const variant = normVariant(opts.variant || opts.v);
     const dark = opts.mode !== 'light';
-    return { P: M3.widgetPalette(seed, variant, dark), seed, variant, dark, anim: opts.anim !== false && opts.anim !== '0' };
+    const surface = ['caelestia', 'tinted', 'duo'].includes(opts.surface) ? opts.surface : 'caelestia';
+    const digits = ['round', 'dots', 'tall'].includes(opts.digits) ? opts.digits : 'round';
+    return { P: M3.widgetPalette(seed, variant, dark, surface), seed, variant, dark, surface, digits, anim: opts.anim !== false && opts.anim !== '0' };
   }
 
   function wrapSvg(w, h, title, body, opts = {}) {
@@ -342,12 +508,13 @@
     const tw = w + pad * 2, th = h + pad * 2;
     const css = anim ? `
       <style>
-        .spin-slow { animation: rySpin 42s linear infinite; }
-        .spin-rev { animation: rySpin 42s linear infinite reverse; }
+        .spin-slow { animation: rySpin 44s linear infinite; }
         .wave-shift { animation: ryWave 2.8s linear infinite; }
+        .wave-slow { animation: ryWaveSlow 4.8s linear infinite; }
         @keyframes rySpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         @keyframes ryWave { from { transform: translateX(0); } to { transform: translateX(-${waveLen}px); } }
-        @media (prefers-reduced-motion: reduce) { .spin-slow, .spin-rev, .wave-shift { animation: none; } }
+        @keyframes ryWaveSlow { from { transform: translateX(0); } to { transform: translateX(-34px); } }
+        @media (prefers-reduced-motion: reduce) { .spin-slow, .wave-shift, .wave-slow { animation: none; } }
       </style>` : '';
     const bg = frame ? `<rect width="${tw}" height="${th}" rx="38" fill="${P.frame}"/>` : '';
     const inner = pad ? `<g transform="translate(${pad},${pad})">${body}</g>` : body;
@@ -370,55 +537,116 @@
   }
 
   /* ==========================================================================
-     MODULAR BLOCKS (placed inside bento OR wrapped as standalone SVGs)
+     MODULAR BLOCKS
      ========================================================================== */
+
+  /** Caelestia-fetch style profile card (inspired by image 2 `caelestiafetch.sh`). */
+  function blockProfileFetch(w, h, data, opts, P) {
+    const skills = Array.isArray(opts.skills) ? opts.skills : String(opts.skills || '').split(',').map(s => s.trim()).filter(Boolean);
+    const osPick = ['arch', 'hyprland', 'nix', 'linux', 'ubuntu', 'debian', 'kali', 'apple', 'windows'].find(k => skills.includes(k));
+    const topLangId = langToId(data.languages && data.languages[0] && data.languages[0].name);
+    const logoId = osPick || topLangId || 'github';
+    const langs = (data.languages || []).slice(0, 2).map(l => l.name).join(' / ') || 'None yet';
+    const age = data.sinceYear ? `${Math.max(1, new Date().getUTCFullYear() - data.sinceYear)} yr` : '—';
+    const handle = data.login || 'username';
+    const rows = [
+      ['USER', `@${handle}`],
+      ['NAME', truncate(opts.name || data.name || handle, w - 290, 12.5)],
+      ['REPO', `${num(data.repos)} public · ${num(data.stars)} ★`],
+      ['LANG', truncate(langs, w - 290, 12.5)],
+      ['LOC', truncate(data.location || data.company || 'Earth', w - 290, 12.5)],
+      ['AGE', data.sinceYear ? `${age} (since ${data.sinceYear})` : age],
+    ];
+    const dots = [P.cardTint, P.a5, P.a1, P.a2, P.a3, P.a4, P.ink];
+    const parts = [
+      `<rect width="${w}" height="${h}" rx="32" fill="${P.card}"/>`,
+      // Terminal-ish top label
+      `<rect x="24" y="20" width="24" height="24" rx="8" fill="${P.a1}"/>`,
+      `<text x="36" y="36.5" text-anchor="middle" font-family="${FONT_MONO}" font-size="13" font-weight="800" fill="${P.onA1}">&gt;</text>`,
+      `<text x="58" y="36.5" font-family="${FONT_MONO}" font-size="12.5" font-weight="600" fill="${P.ink}">${esc(handle)}fetch.sh</text>`,
+      // Big monochrome Material You tinted logo (like the cyan Arch logo in image 2)
+      drawLogo(logoId, 96, 114, 96, P.a1, opts.logos),
+    ];
+    // Aligned monospace key-value rows
+    const kx = 188, vx = 248;
+    rows.forEach(([k, v], i) => {
+      const y = 66 + i * 20;
+      parts.push(`<text x="${kx}" y="${y}" font-family="${FONT_MONO}" font-size="12" font-weight="700" fill="${P.a1}">${k}</text>`);
+      parts.push(`<text x="${kx + 44}" y="${y}" font-family="${FONT_MONO}" font-size="12" fill="${P.muted}">:</text>`);
+      parts.push(`<text x="${vx}" y="${y}" font-family="${FONT_MONO}" font-size="12" fill="${P.ink}">${esc(v)}</text>`);
+    });
+    // Bottom 7 pastel palette dots (signature fetch flourish)
+    const dotY = h - 24;
+    const dotStart = w > 640 ? 188 : 54;
+    dots.forEach((c, i) => {
+      parts.push(`<circle cx="${dotStart + i * 28}" cy="${dotY}" r="7.5" fill="${c}"/>`);
+    });
+    // Extra avatar badge on right when wide (standalone /api/hero)
+    if (w > 640) {
+      const av = safeDataUri(data.avatarDataUri);
+      const id = uid(`fh-${handle}-${P.card}`);
+      const ax = w - 104, ay = h / 2, ar = 62;
+      const avShape = normShape(opts.avatarShape, 'hexagon');
+      parts.push(`<defs><clipPath id="${id}-av">${shapeEl(avShape, ar, '#fff')}</clipPath></defs>`);
+      parts.push(`<g transform="translate(${ax},${ay})">`);
+      parts.push(shapeEl(avShape, ar + 4, P.a1, 'opacity="0.9"'));
+      parts.push(shapeEl(avShape, ar, P.cardAlt));
+      if (av) parts.push(`<g clip-path="url(#${id}-av)"><image href="${av}" x="${-ar}" y="${-ar}" width="${ar * 2}" height="${ar * 2}" preserveAspectRatio="xMidYMid slice"/></g>`);
+      else parts.push(icon('github', 0, 0, 44, P.a1));
+      parts.push(`</g>`);
+    }
+    return parts.join('');
+  }
 
   /** Profile card (default 540x224 inside bento, or 840x210 standalone). */
   function blockProfile(w, h, data, opts, P, anim) {
+    if (opts.heroStyle === 'fetch') return blockProfileFetch(w, h, data, opts, P);
     const id = uid(`prof-${data.login}-${w}-${P.card}`);
+    // Note: name truncation intentionally kept matching previous behavior
     const name = truncate(opts.name || data.name || data.login || 'username', w - 210, 32);
     const handle = '@' + (data.login || 'username');
     const bio = (opts.bio !== undefined && opts.bio !== null ? opts.bio : data.bio || '').trim();
     const bioLines = wrapLines(bio || 'Building things with code & Material You.', w - 200, 13.5, 2);
-    const avatar = safeAvatarUri(data.avatarDataUri);
-    const acx = 88, acy = h / 2, ar = 58;
-    const spin = anim ? ' class="spin-slow"' : '';
+    const avatar = safeDataUri(data.avatarDataUri);
+    const avShape = normShape(opts.avatarShape, 'hexagon');
+    const acx = 88, acy = h / 2, ar = 56;
+    const spin = anim && SPIN_SHAPES.has(avShape) ? ' class="spin-slow"' : '';
     const initial = esc((name[0] || 'U').toUpperCase());
 
     const parts = [
-      `<defs><clipPath id="${id}-av"><path d="${cookiePath(ar, 10, 0.08)}"/></clipPath>`,
-      `<clipPath id="${id}-bg"><rect width="${w}" height="${h}" rx="34"/></clipPath></defs>`,
+      `<defs><clipPath id="${id}-av">${shapeEl(avShape, ar, '#fff')}</clipPath>`,
+      `<clipPath id="${id}-bg"><rect width="${w}" height="${h}" rx="32"/></clipPath></defs>`,
       `<g clip-path="url(#${id}-bg)">`,
-      `<rect width="${w}" height="${h}" rx="34" fill="${P.card}"/>`,
-      // Decorative clover + tiny circle accents peeking in corner
-      `<g transform="translate(${w - 42},30)"><path d="${cloverPath(72)}" fill="${P.c1}" opacity="0.55"${spin}/></g>`,
-      `<circle cx="${w - 118}" cy="${h - 14}" r="30" fill="${P.c3}" opacity="0.32"/>`,
-      // Scalloped cookie avatar
+      `<rect width="${w}" height="${h}" rx="32" fill="${P.card}"/>`,
+      // Soft ambient shape in far corner (subtle in caelestia, rich in tinted)
+      `<g transform="translate(${w - 36},28)"><path d="${shapePath('clover', 68)}" fill="${P.c1}" opacity="${P.surface === 'caelestia' ? '0.28' : '0.48'}"/></g>`,
+      // Framed avatar
       `<g transform="translate(${acx},${acy})">`,
-      `<path d="${cookiePath(ar + 6, 10, 0.085)}" fill="${P.a1}"${spin}/>`,
-      `<path d="${cookiePath(ar, 10, 0.08)}" fill="${P.cardAlt}"/>`,
+      shapeEl(avShape, ar + 5, P.a1, spin),
+      shapeEl(avShape, ar, P.cardAlt),
       avatar
         ? `<g clip-path="url(#${id}-av)"><image href="${avatar}" x="${-ar}" y="${-ar}" width="${ar * 2}" height="${ar * 2}" preserveAspectRatio="xMidYMid slice"/></g>`
-        : `<text y="16" text-anchor="middle" font-family="${FONT_DISP}" font-size="46" font-weight="800" fill="${P.a1}">${initial}</text>`,
+        : `<text y="16" text-anchor="middle" font-family="${FONT_DISP}" font-size="44" font-weight="800" fill="${P.a1}">${initial}</text>`,
       `</g>`,
+      // Overlapping tiny circular badge at top-left of avatar (Caelestia dashboard style, image 3)
+      `<g transform="translate(${acx - 42},${acy - 42})"><circle r="15" fill="${P.card}"/><circle r="12" fill="${P.c1}"/>${icon('github', 0, 0, 14, P.a1)}</g>`,
     ];
 
-    // Greeting / handle pill
+    // Thought-bubble status pill with trailing dot (image 3)
     const tx = 172;
-    const pillText = truncate(opts.greeting ? opts.greeting : handle, w - tx - 32, 11.5);
+    const pillText = truncate(opts.greeting || handle, w - tx - 32, 11.5);
     const topPill = pillChip(tx, 34, 28, pillText, P.c1, P.onC1, 'sparkle');
+    parts.push(`<circle cx="${tx - 10}" cy="58" r="3.5" fill="${P.c1}"/>`);
+    parts.push(`<circle cx="${tx - 18}" cy="64" r="2.2" fill="${P.c1}" opacity="0.7"/>`);
     parts.push(topPill.svg);
 
-    // Name
     const nameSize = name.length > 18 ? 26 : 32;
-    parts.push(`<text x="${tx}" y="${96}" font-family="${FONT_DISP}" font-size="${nameSize}" font-weight="800" letter-spacing="-0.6" fill="${P.ink}">${esc(name)}</text>`);
+    parts.push(`<text x="${tx}" y="96" font-family="${FONT_DISP}" font-size="${nameSize}" font-weight="800" letter-spacing="-0.6" fill="${P.ink}">${esc(name)}</text>`);
 
-    // Bio
     bioLines.forEach((line, i) => {
-      parts.push(`<text x="${tx}" y="${120 + i * 19}" font-family="${FONT_UI}" font-size="13.5" font-weight="400" fill="${P.muted}">${esc(line)}</text>`);
+      parts.push(`<text x="${tx}" y="${120 + i * 19}" font-family="${FONT_UI}" font-size="13.5" fill="${P.muted}">${esc(line)}</text>`);
     });
 
-    // Bottom expressive chips
     const chips = [
       { label: `${num(data.repos)} repos`, icon: 'book', bg: P.cardAlt, fg: P.ink, ic: P.a1 },
       { label: `${num(data.followers)} followers`, icon: 'group', bg: P.cardAlt, fg: P.ink, ic: P.a3 },
@@ -441,167 +669,279 @@
     return parts.join('');
   }
 
-  /** Top-right trio inside bento (288x224): Scalloped rank dial + Star squircle + Weather-style pill. */
-  function blockHeroSide(data, P, anim) {
+  /** Top-right trio inside bento (288x224): Shaped rank dial + Star tile + Stat pill. */
+  function blockHeroSide(data, opts, P, anim, dStyle) {
     const rank = computeRank(data);
-    const spin = anim ? ' class="spin-slow"' : '';
+    const rShape = normShape(opts.rankShape, 'cookie');
+    const spin = anim && SPIN_SHAPES.has(rShape) ? ' class="spin-slow"' : '';
     const out = [];
 
-    // 1) Scalloped rank clock/dial (138x138) — inspired by Pixel green scalloped clock
-    out.push(`<g transform="translate(69,69)">`);
-    out.push(`<path d="${cookiePath(66, 12, 0.065)}" fill="${P.a1}"${spin}/>`);
+    // 1) Shaped rank dial (138x138)
+    out.push('<g transform="translate(69,69)">');
+    out.push(shapeEl(rShape, 64, P.a1, spin));
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
-      const r1 = i % 3 === 0 ? 49 : 52, r2 = 56;
-      out.push(`<line x1="${(r1 * Math.cos(a)).toFixed(1)}" y1="${(r1 * Math.sin(a)).toFixed(1)}" x2="${(r2 * Math.cos(a)).toFixed(1)}" y2="${(r2 * Math.sin(a)).toFixed(1)}" stroke="${P.onA1}" stroke-width="${i % 3 === 0 ? 2.6 : 1.5}" stroke-linecap="round" opacity="0.45"/>`);
+      const r1 = i % 3 === 0 ? 47 : 50, r2 = 54;
+      out.push(`<line x1="${(r1 * Math.cos(a)).toFixed(1)}" y1="${(r1 * Math.sin(a)).toFixed(1)}" x2="${(r2 * Math.cos(a)).toFixed(1)}" y2="${(r2 * Math.sin(a)).toFixed(1)}" stroke="${P.onA1}" stroke-width="${i % 3 === 0 ? 2.4 : 1.4}" stroke-linecap="round" opacity="0.4"/>`);
     }
     out.push(`<text y="-22" text-anchor="middle" font-family="${FONT_UI}" font-size="10" font-weight="700" letter-spacing="1.6" fill="${P.onA1}" opacity="0.72">RANK</text>`);
-    out.push(drawDigits(rank.label, 0, -14, 42, P.onA1, 'center', 4.6));
-    out.push(`<rect x="-24" y="34" width="48" height="10" rx="5" fill="${P.onA1}" opacity="0.16"/>`);
-    out.push(`<rect x="-24" y="34" width="${(48 * rank.pct).toFixed(1)}" height="10" rx="5" fill="${P.onA1}" opacity="0.72"/>`);
-    out.push(`</g>`);
+    out.push(drawDigits(rank.label, 0, -14, 40, P.onA1, 'center', 4.6, dStyle));
+    out.push(`<rect x="-22" y="34" width="44" height="8" rx="4" fill="${P.onA1}" opacity="0.16"/>`);
+    out.push(`<rect x="-22" y="34" width="${(44 * rank.pct).toFixed(1)}" height="8" rx="4" fill="${P.onA1}" opacity="0.72"/>`);
+    out.push('</g>');
 
     // 2) Stars squircle (138x138)
     const starStr = num(data.stars);
-    out.push(`<g transform="translate(150,0)">`);
-    out.push(`<rect width="138" height="138" rx="34" fill="${P.card}"/>`);
-    out.push(`<g transform="translate(104,34)"><path d="${cookiePath(20, 8, 0.09)}" fill="${P.a4}"/>${icon('star', 0, 0, 18, P.onA4)}</g>`);
-    out.push(drawDigits(starStr, 20, 56, starStr.length > 3 ? 34 : 40, P.ink, 'left', 4.4));
+    out.push('<g transform="translate(150,0)">');
+    out.push(`<rect width="138" height="138" rx="32" fill="${P.card}"/>`);
+    out.push(`<g transform="translate(104,34)">${shapeEl('clover', 19, P.a4)}${icon('star', 0, 0, 17, P.onA4)}</g>`);
+    out.push(drawDigits(starStr, 20, 56, starStr.length > 3 ? 32 : 38, P.ink, 'left', 4.4, dStyle));
     out.push(`<text x="20" y="114" font-family="${FONT_UI}" font-size="11" font-weight="700" letter-spacing="1.4" fill="${P.muted}">STARS</text>`);
-    out.push(`</g>`);
+    out.push('</g>');
 
-    // 3) Weather-style stat pill (288x74) — inspired by the `23°` pill in screenshot
+    // 3) Stat pill (288x74)
     const hasCommits = data.hasGraph;
     const pillVal = num(hasCommits ? data.commits : data.forks);
     const pillLabel = hasCommits ? 'COMMITS' : 'FORKS';
     const pillSub = hasCommits ? 'past year' : 'total forks';
-    out.push(`<g transform="translate(0,150)">`);
+    const dh = pillVal.length > 4 ? 26 : 32;
+    out.push('<g transform="translate(0,150)">');
     out.push(`<rect width="288" height="74" rx="37" fill="${P.card}"/>`);
-    out.push(`<g transform="translate(39,37)"><circle r="24" fill="${P.a3}"/>${icon(hasCommits ? 'commit' : 'fork', 0, 0, 22, P.onA3)}</g>`);
-    out.push(drawDigits(pillVal, 76, 20, pillVal.length > 4 ? 28 : 34, P.ink, 'left', 4.3));
-    const vx = 76 + digitsWidth(pillVal, pillVal.length > 4 ? 28 : 34) + 12;
-    out.push(`<text x="${vx}" y="35" font-family="${FONT_UI}" font-size="11" font-weight="800" letter-spacing="1.3" fill="${P.a3}">${pillLabel}</text>`);
-    out.push(`<text x="${vx}" y="51" font-family="${FONT_UI}" font-size="11" fill="${P.muted}">${pillSub}</text>`);
-    out.push(`<g transform="translate(254,37)"><path d="${sparklePath(10)}" fill="${P.a1}" opacity="0.8"/></g>`);
-    out.push(`</g>`);
+    out.push(`<g transform="translate(39,37)"><circle r="23" fill="${P.a3}"/>${icon(hasCommits ? 'commit' : 'fork', 0, 0, 21, P.onA3)}</g>`);
+    out.push(drawDigits(pillVal, 74, 21, dh, P.ink, 'left', 4.3, dStyle));
+    const vx = 74 + digitsWidth(pillVal, dh, dStyle) + 12;
+    out.push(`<text x="${vx.toFixed(1)}" y="35" font-family="${FONT_UI}" font-size="11" font-weight="800" letter-spacing="1.3" fill="${P.a3}">${pillLabel}</text>`);
+    out.push(`<text x="${vx.toFixed(1)}" y="51" font-family="${FONT_UI}" font-size="11" fill="${P.muted}">${pillSub}</text>`);
+    out.push(`<g transform="translate(254,37)"><path d="${sparklePath(9.5)}" fill="${P.a1}" opacity="0.78"/></g>`);
+    out.push('</g>');
 
     return out.join('');
   }
 
-  /** Top Languages card (414x224) — direct homage to the `BATTERY 75%` widget! */
-  function blockLangs(w, h, data, P, anim) {
+  /** Top Languages card (414x224 or 840x224) — supports liquid (Caelestia), rings, dots (Nothing), blocks (Pixel). */
+  function blockLangs(w, h, data, opts, P, anim, dStyle) {
     const id = uid(`lang-${data.login}-${w}-${P.card}`);
+    const style = ['liquid', 'rings', 'dots', 'blocks'].includes(opts.langsStyle) ? opts.langsStyle : 'liquid';
     const langs = (data.languages || []).slice(0, 5);
-    const palette = [P.a1, P.a4, P.a5, P.a3, P.a2];
+    const pal = [P.a1, P.a4, P.a5, P.a3, P.a2];
+    const onPal = [P.onA1, P.onA4, P.onA5, P.onA3, P.onA2];
     const top = langs[0] || { name: 'None yet', pct: 0 };
     const topPct = Math.round(top.pct || 0);
+    const out = [`<rect width="${w}" height="${h}" rx="32" fill="${P.card}"/>`];
 
-    const out = [
-      `<rect width="${w}" height="${h}" rx="34" fill="${P.card}"/>`,
-      `<text x="26" y="38" font-family="${FONT_UI}" font-size="10.5" font-weight="700" letter-spacing="1.5" fill="${P.muted}">TOP LANGUAGES</text>`,
-      `<text x="26" y="61" font-family="${FONT_DISP}" font-size="19" font-weight="800" fill="${P.ink}">${esc(truncate(top.name, 178, 19))}</text>`,
-      drawDigits(`${topPct}%`, 24, 70, 46, P.a1, 'left', 4.5),
-    ];
+    if (style === 'liquid') {
+      // Caelestia lockscreen wavy liquid-fill polygons (image 2)
+      out.push(`<text x="26" y="36" font-family="${FONT_UI}" font-size="10.5" font-weight="700" letter-spacing="1.5" fill="${P.muted}">TOP LANGUAGES</text>`);
+      const count = w > 600 ? Math.min(5, Math.max(langs.length, 1)) : Math.min(3, Math.max(langs.length, 1));
+      const shapes = ['pentagon', 'squircle', 'hexagon', 'clover', 'cookie'];
+      const pad = 26, span = w - pad * 2;
+      const cellW = span / count;
+      const r = w > 600 ? 52 : 50;
+      const cy = 114;
+      for (let i = 0; i < count; i++) {
+        const l = langs[i] || { name: '—', pct: 0 };
+        const pct = Math.round(l.pct || 0);
+        const cx = pad + cellW * (i + 0.5);
+        const lid = langToId(l.name);
+        out.push(`<g transform="translate(${cx.toFixed(1)},${cy})">`);
+        out.push(liquidShape(shapes[i % shapes.length], r, pct / 100, P.cardAlt, pal[i % pal.length], `${id}-${i}`, anim));
+        // Monochrome logo at top
+        if (langs[i]) out.push(drawLogo(lid, 0, -21, 18, pct >= 68 ? onPal[i % onPal.length] : P.ink, opts.logos));
+        // Percentage in center
+        out.push(drawDigits(`${pct}%`, 0, -2, 22, pct >= 44 ? onPal[i % onPal.length] : P.ink, 'center', 4.1, dStyle));
+        // Cute overlapping #1 pill badge (like 51°C in image 2)
+        if (i === 0 && langs.length) {
+          out.push(`<g transform="translate(${(r * 0.62).toFixed(1)},${(-r * 0.72).toFixed(1)})"><rect x="-15" y="-11" width="30" height="22" rx="11" fill="${P.card}"/><rect x="-13" y="-9" width="26" height="18" rx="9" fill="${P.a1}"/><text y="4" text-anchor="middle" font-family="${FONT_MONO}" font-size="10" font-weight="800" fill="${P.onA1}">#1</text></g>`);
+        }
+        out.push('</g>');
+        out.push(`<text x="${cx.toFixed(1)}" y="${h - 24}" text-anchor="middle" font-family="${FONT_UI}" font-size="12" font-weight="600" fill="${P.ink}">${esc(truncate(l.name, cellW - 10, 12))}</text>`);
+      }
+      return out.join('');
+    }
 
-    // Legend list on left
+    if (style === 'rings') {
+      // Caelestia dashboard circular arc gauges (image 3)
+      out.push(`<text x="26" y="36" font-family="${FONT_UI}" font-size="10.5" font-weight="700" letter-spacing="1.5" fill="${P.muted}">TOP LANGUAGES</text>`);
+      const count = w > 600 ? Math.min(5, Math.max(langs.length, 1)) : Math.min(3, Math.max(langs.length, 1));
+      const pad = 24, cellW = (w - pad * 2) / count, r = 42, cy = 112;
+      for (let i = 0; i < count; i++) {
+        const l = langs[i] || { name: '—', pct: 0 };
+        const pct = Math.round(l.pct || 0);
+        const cx = pad + cellW * (i + 0.5);
+        out.push(`<g transform="translate(${cx.toFixed(1)},${cy})">`);
+        out.push(arcGauge(r, 8.5, pct / 100, P.cardAlt, pal[i % pal.length], 76));
+        if (langs[i]) out.push(drawLogo(langToId(l.name), 0, -2, 24, pal[i % pal.length], opts.logos));
+        out.push(`<text y="46" text-anchor="middle" font-family="${FONT_MONO}" font-size="12" font-weight="700" fill="${P.ink}">${pct}%</text>`);
+        out.push('</g>');
+        out.push(`<text x="${cx.toFixed(1)}" y="${h - 24}" text-anchor="middle" font-family="${FONT_UI}" font-size="12" font-weight="600" fill="${P.muted}">${esc(truncate(l.name, cellW - 8, 12))}</text>`);
+      }
+      return out.join('');
+    }
+
+    // Shared left header for 'dots' & 'blocks'
+    out.push(`<text x="26" y="36" font-family="${FONT_UI}" font-size="10.5" font-weight="700" letter-spacing="1.5" fill="${P.muted}">TOP LANGUAGES</text>`);
+    out.push(`<text x="26" y="59" font-family="${FONT_DISP}" font-size="19" font-weight="800" fill="${P.ink}">${esc(truncate(top.name, 178, 19))}</text>`);
+    out.push(drawDigits(`${topPct}%`, 24, 68, 44, P.a1, 'left', 4.5, dStyle));
+
     const legendShapes = ['circle', 'pill', 'diamond', 'squircle', 'cookie'];
     langs.slice(0, 4).forEach((l, i) => {
       const ly = 132 + i * 16;
-      const col = palette[i % palette.length];
-      out.push(`<g transform="translate(32,${ly - 4})">${shapeEl(legendShapes[i], 4.8, col)}</g>`);
+      out.push(`<g transform="translate(32,${ly - 4})">${shapeEl(legendShapes[i], 4.6, pal[i % pal.length])}</g>`);
       out.push(`<text x="45" y="${ly}" font-family="${FONT_UI}" font-size="11.5" font-weight="600" fill="${P.ink}">${esc(truncate(l.name, 110, 11.5))}</text>`);
       out.push(`<text x="190" y="${ly}" text-anchor="end" font-family="${FONT_MONO}" font-size="11" fill="${P.muted}">${Math.round(l.pct)}%</text>`);
     });
-    if (!langs.length) {
-      out.push(`<text x="26" y="142" font-family="${FONT_UI}" font-size="12" fill="${P.muted}">No public code stats yet</text>`);
+    if (!langs.length) out.push(`<text x="26" y="142" font-family="${FONT_UI}" font-size="12" fill="${P.muted}">No public code stats yet</text>`);
+
+    if (style === 'dots') {
+      // Image-1 tightly packed circle-grid matrix (6 cols x 4 rows = 24 dots)
+      const cols = 6, rows = 4, total = cols * rows;
+      const colors = [];
+      langs.forEach((l, i) => {
+        const n = Math.max(1, Math.round((l.pct / 100) * total));
+        for (let k = 0; k < n && colors.length < total; k++) colors.push(pal[i % pal.length]);
+      });
+      while (colors.length < total) colors.push(P.well);
+      const step = 28, r = 11.5;
+      const gx = w - 28 - cols * step + r, gy = 48 + r;
+      let idx = 0;
+      for (let c = 0; c < cols; c++) {
+        for (let row = 0; row < rows; row++) {
+          out.push(`<circle cx="${(gx + c * step).toFixed(1)}" cy="${(gy + row * step).toFixed(1)}" r="${r}" fill="${colors[idx++]}"/>`);
+        }
+      }
+      out.push(wavyProgress(26, h - 18, w - 52, Math.max(0.08, topPct / 100), P, id, anim, { amp: 2.8, strokeWidth: 2.8, thumb: false }));
+      return out.join('');
     }
 
-    // Playful stacked expressive shape-blocks on right (10-slot geometric "battery")
-    // Allocate 10 slots proportionally across top languages
-    const SLOTS = 10;
-    const slotColors = [];
-    if (langs.length) {
-      langs.forEach((l, i) => {
-        const count = Math.max(1, Math.round((l.pct / 100) * SLOTS));
-        for (let k = 0; k < count && slotColors.length < SLOTS; k++) slotColors.push(palette[i % palette.length]);
-      });
-      while (slotColors.length < SLOTS) slotColors.push(P.well);
-    } else {
-      for (let k = 0; k < SLOTS; k++) slotColors.push(P.well);
-    }
-    // 5 rows (bottom = index 0 filled first, top = index 9) rendered as mixed playful shapes
+    // 'blocks' — Pixel stacked geometric shapes (10-slot)
+    const SLOTS = 10, slotColors = [];
+    langs.forEach((l, i) => {
+      const n = Math.max(1, Math.round((l.pct / 100) * SLOTS));
+      for (let k = 0; k < n && slotColors.length < SLOTS; k++) slotColors.push(pal[i % pal.length]);
+    });
+    while (slotColors.length < SLOTS) slotColors.push(P.well);
     const bx = w - 180;
     const blockDefs = [
-      // row 4 (bottom): circle + pill-squircle
       { x: bx + 32, y: 158, r: 22, s: 'circle' },
       { x: bx + 84, y: 158, r: 22, s: 'squircle' },
       { x: bx + 134, y: 158, r: 20, s: 'cookie' },
-      // row 3: wide diamond + circle + diamond
-      { x: bx + 32, y: 112, r: 22, s: 'diamond' },
+      { x: bx + 32, y: 112, r: 22, s: 'gem' },
       { x: bx + 84, y: 112, r: 21, s: 'circle' },
       { x: bx + 134, y: 112, r: 21, s: 'arch' },
-      // row 2: playful wide tilted pill + circle
       { x: bx + 58, y: 66, kind: 'widepill', w: 94, h: 38 },
       { x: bx + 134, y: 66, r: 20, s: 'squircle' },
-      // row 1 (top cap): two rounded pills (like top of battery)
       { x: bx + 38, y: 31, kind: 'widepill', w: 54, h: 20 },
       { x: bx + 106, y: 31, kind: 'widepill', w: 66, h: 20 },
     ];
     blockDefs.forEach((b, i) => {
       const col = slotColors[i] || P.well;
-      if (b.kind === 'widepill') {
-        out.push(`<rect x="${b.x - b.w / 2}" y="${b.y - b.h / 2}" width="${b.w}" height="${b.h}" rx="${b.h / 2}" fill="${col}"/>`);
-      } else {
-        out.push(`<g transform="translate(${b.x},${b.y})">${shapeEl(b.s, b.r, col)}</g>`);
-      }
+      if (b.kind === 'widepill') out.push(`<rect x="${b.x - b.w / 2}" y="${b.y - b.h / 2}" width="${b.w}" height="${b.h}" rx="${b.h / 2}" fill="${col}"/>`);
+      else out.push(`<g transform="translate(${b.x},${b.y})">${shapeEl(b.s, b.r, col)}</g>`);
     });
-
-    // Bottom wavy progress bar
-    out.push(wavyProgress(26, h - 18, w - 52, Math.max(0.1, topPct / 100), P, id, anim, { amp: 3, strokeWidth: 3, thumb: false }));
+    out.push(wavyProgress(26, h - 18, w - 52, Math.max(0.08, topPct / 100), P, id, anim, { amp: 2.8, strokeWidth: 2.8, thumb: false }));
     return out.join('');
   }
 
-  /** Stats expressive grid card (414x224). */
-  function blockStats(w, h, data, P) {
-    const out = [
-      `<rect width="${w}" height="${h}" rx="34" fill="${P.card}"/>`,
-      `<text x="26" y="38" font-family="${FONT_UI}" font-size="10.5" font-weight="700" letter-spacing="1.5" fill="${P.muted}">GITHUB STATS</text>`,
-    ];
-    const modePill = pillChip(0, 0, 28, data.hasGraph ? 'LIVE' : 'PUBLIC', P.c2, P.onC2, 'bolt');
-    out.push(`<g transform="translate(${w - modePill.w - 22},18)">${modePill.svg}</g>`);
+  /** Stats card (414x224 or 840x224) — supports bento, gauges (image 3), liquid (image 2), matrix (image 1). */
+  function blockStats(w, h, data, opts, P, anim, dStyle) {
+    const id = uid(`st-${data.login}-${w}-${P.card}`);
+    const style = ['bento', 'gauges', 'liquid', 'matrix'].includes(opts.statsStyle) ? opts.statsStyle : 'bento';
+    const heading = truncate(stripMd(opts.statsTitle) || 'GITHUB STATS', w - 140, 11).toUpperCase();
+    const out = [`<rect width="${w}" height="${h}" rx="32" fill="${P.card}"/>`];
+    out.push(`<text x="26" y="36" font-family="${FONT_UI}" font-size="10.5" font-weight="700" letter-spacing="1.5" fill="${P.muted}">${esc(heading)}</text>`);
+    const modePill = pillChip(0, 0, 26, data.hasGraph ? 'LIVE' : 'PUBLIC', P.c2, P.onC2, 'bolt');
+    out.push(`<g transform="translate(${w - modePill.w - 22},19)">${modePill.svg}</g>`);
 
-    const pad = 20, gap = 10, gw = (w - pad * 2 - gap) / 2, topY = 56, th = 70;
     const items = data.hasGraph
       ? [
-          { val: num(data.stars), label: 'STARS', bg: P.c1, fg: P.onC1, icBg: P.a1, icFg: P.onA1, ic: 'star', r: 24 },
-          { val: num(data.commits), label: 'COMMITS', bg: P.a3, fg: P.onA3, icBg: P.onA3, icFg: P.a3, ic: 'commit', r: 30 },
-          { val: num(data.prs), label: 'PULL REQS', bg: P.cardAlt, fg: P.ink, icBg: P.a5, icFg: P.onA5, ic: 'pr', r: 28 },
-          { val: num(data.followers), label: 'FOLLOWERS', bg: P.c4, fg: P.onC4, icBg: P.a4, icFg: P.onA4, ic: 'group', r: 24 },
+          { val: num(data.stars), raw: data.stars, max: 200, label: 'STARS', bg: P.c1, fg: P.onC1, acc: P.a1, onAcc: P.onA1, ic: 'star', r: 24 },
+          { val: num(data.commits), raw: data.commits, max: 1000, label: 'COMMITS', bg: P.a3, fg: P.onA3, acc: P.a3, onAcc: P.onA3, ic: 'commit', r: 30, invert: true },
+          { val: num(data.prs), raw: data.prs, max: 100, label: 'PULL REQS', bg: P.cardAlt, fg: P.ink, acc: P.a5, onAcc: P.onA5, ic: 'pr', r: 28 },
+          { val: num(data.followers), raw: data.followers, max: 200, label: 'FOLLOWERS', bg: P.c4, fg: P.onC4, acc: P.a4, onAcc: P.onA4, ic: 'group', r: 24 },
         ]
       : [
-          { val: num(data.stars), label: 'STARS', bg: P.c1, fg: P.onC1, icBg: P.a1, icFg: P.onA1, ic: 'star', r: 24 },
-          { val: num(data.repos), label: 'REPOS', bg: P.a1, fg: P.onA1, icBg: P.onA1, icFg: P.a1, ic: 'book', r: 30 },
-          { val: num(data.forks), label: 'FORKS', bg: P.cardAlt, fg: P.ink, icBg: P.a3, icFg: P.onA3, ic: 'fork', r: 28 },
-          { val: num(data.followers), label: 'FOLLOWERS', bg: P.c4, fg: P.onC4, icBg: P.a4, icFg: P.onA4, ic: 'group', r: 24 },
+          { val: num(data.stars), raw: data.stars, max: 200, label: 'STARS', bg: P.c1, fg: P.onC1, acc: P.a1, onAcc: P.onA1, ic: 'star', r: 24 },
+          { val: num(data.repos), raw: data.repos, max: 60, label: 'REPOS', bg: P.a1, fg: P.onA1, acc: P.a1, onAcc: P.onA1, ic: 'book', r: 30, invert: true },
+          { val: num(data.forks), raw: data.forks, max: 100, label: 'FORKS', bg: P.cardAlt, fg: P.ink, acc: P.a3, onAcc: P.onA3, ic: 'fork', r: 28 },
+          { val: num(data.followers), raw: data.followers, max: 200, label: 'FOLLOWERS', bg: P.c4, fg: P.onC4, acc: P.a4, onAcc: P.onA4, ic: 'group', r: 24 },
         ];
 
+    const logPct = (v, m) => clamp(Math.log10((v || 0) + 1.5) / Math.log10(m + 2), 0.14, 0.94);
+
+    if (style === 'gauges') {
+      const pad = 20, gap = 10, gw = (w - pad * 2 - gap) / 2, topY = 56, th = 70;
+      items.forEach((it, i) => {
+        const x = pad + (i % 2) * (gw + gap), y = topY + Math.floor(i / 2) * (th + gap);
+        out.push(`<g transform="translate(${x},${y})"><rect width="${gw}" height="${th}" rx="24" fill="${P.cardAlt}"/>`);
+        out.push(`<g transform="translate(35,${th / 2})">${arcGauge(21, 5.2, logPct(it.raw, it.max), P.well, it.acc, 72)}${icon(it.ic, 0, 0, 16, it.acc)}</g>`);
+        out.push(drawDigits(it.val, 68, 15, it.val.length > 4 ? 20 : 24, P.ink, 'left', 4.1, dStyle));
+        out.push(`<text x="68" y="55" font-family="${FONT_UI}" font-size="9.5" font-weight="800" letter-spacing="1.1" fill="${P.muted}">${it.label}</text></g>`);
+      });
+      return out.join('');
+    }
+
+    if (style === 'liquid') {
+      const shapes = ['pentagon', 'squircle', 'hexagon', 'clover'];
+      const pad = 20, cellW = (w - pad * 2) / 4, r = w > 600 ? 50 : 42, cy = 122;
+      items.forEach((it, i) => {
+        const cx = pad + cellW * (i + 0.5);
+        const p = logPct(it.raw, it.max);
+        const fg = p >= 0.44 ? it.onAcc : P.ink;
+        out.push(`<g transform="translate(${cx.toFixed(1)},${cy})">`);
+        out.push(liquidShape(shapes[i], r, p, P.cardAlt, it.acc, `${id}-${i}`, anim));
+        out.push(icon(it.ic, 0, -17, 15, p >= 0.68 ? it.onAcc : P.muted));
+        out.push(drawDigits(it.val, 0, 0, it.val.length > 3 ? 16 : 20, fg, 'center', 4.0, dStyle));
+        out.push('</g>');
+        out.push(`<text x="${cx.toFixed(1)}" y="${h - 24}" text-anchor="middle" font-family="${FONT_UI}" font-size="9.5" font-weight="800" letter-spacing="1" fill="${P.muted}">${it.label}</text>`);
+      });
+      return out.join('');
+    }
+
+    if (style === 'matrix') {
+      // Image-1 Nothing-inspired: dotted circular ring + kissing pill pair
+      const cx = 104, cy = 128, rr = 58;
+      const dots = 24, filled = Math.round(logPct(items[0].raw, items[0].max) * dots);
+      for (let i = 0; i < dots; i++) {
+        const a = -Math.PI / 2 + (i / dots) * Math.PI * 2;
+        out.push(`<circle cx="${(cx + rr * Math.cos(a)).toFixed(1)}" cy="${(cy + rr * Math.sin(a)).toFixed(1)}" r="${i < filled ? 4.4 : 2.8}" fill="${i < filled ? P.a1 : P.line}"/>`);
+      }
+      out.push(drawDigits(items[0].val, cx, cy - 18, 28, P.ink, 'center', 4.2, 'dots'));
+      out.push(`<text x="${cx}" y="${cy + 26}" text-anchor="middle" font-family="${FONT_MONO}" font-size="10" font-weight="700" letter-spacing="1.2" fill="${P.a1}">${items[0].label}</text>`);
+      // Right stack of 3 clean stadium pills
+      const rx = 188, rw = w - rx - 22;
+      items.slice(1).forEach((it, i) => {
+        const py = 58 + i * 49;
+        const alt = i === 0;
+        out.push(`<g transform="translate(${rx},${py})">`);
+        out.push(`<rect width="${rw}" height="41" rx="20.5" fill="${alt ? P.a1 : P.cardAlt}"/>`);
+        out.push(`<g transform="translate(21,20.5)">${icon(it.ic, 0, 0, 16, alt ? P.onA1 : it.acc)}</g>`);
+        out.push(`<text x="42" y="24.5" font-family="${FONT_MONO}" font-size="10" font-weight="700" letter-spacing="1" fill="${alt ? P.onA1 : P.muted}">${it.label}</text>`);
+        out.push(drawDigits(it.val, rw - 16, 11.5, 17, alt ? P.onA1 : P.ink, 'right', 3.9, 'dots'));
+        out.push('</g>');
+      });
+      return out.join('');
+    }
+
+    // 'bento' (refined 2x2)
+    const pad = 20, gap = 10, gw = (w - pad * 2 - gap) / 2, topY = 56, th = 70;
     items.forEach((it, i) => {
-      const col = i % 2, row = Math.floor(i / 2);
-      const x = pad + col * (gw + gap), y = topY + row * (th + gap);
+      const x = pad + (i % 2) * (gw + gap), y = topY + Math.floor(i / 2) * (th + gap);
       const dh = it.val.length > 4 ? 22 : 26;
-      out.push(`<g transform="translate(${x},${y})">`);
-      out.push(`<rect width="${gw}" height="${th}" rx="${it.r}" fill="${it.bg}"/>`);
-      out.push(`<g transform="translate(${gw - 28},${th / 2})">${shapeEl(i === 1 ? 'cookie' : i === 3 ? 'clover' : 'circle', 16, it.icBg)}${icon(it.ic, 0, 0, 15, it.icFg)}</g>`);
-      out.push(drawDigits(it.val, 18, 15, dh, it.fg, 'left', 4.2));
-      out.push(`<text x="18" y="56" font-family="${FONT_UI}" font-size="10" font-weight="800" letter-spacing="1.2" fill="${it.fg}" opacity="0.76">${it.label}</text>`);
-      out.push(`</g>`);
+      const icBg = it.invert ? it.onAcc : it.acc;
+      const icFg = it.invert ? it.acc : it.onAcc;
+      out.push(`<g transform="translate(${x},${y})"><rect width="${gw}" height="${th}" rx="${it.r}" fill="${it.bg}"/>`);
+      out.push(`<g transform="translate(${gw - 28},${th / 2})">${shapeEl(i === 1 ? 'cookie' : i === 3 ? 'clover' : 'circle', 16, icBg)}${icon(it.ic, 0, 0, 15, icFg)}</g>`);
+      out.push(drawDigits(it.val, 18, 15, dh, it.fg, 'left', 4.2, dStyle));
+      out.push(`<text x="18" y="56" font-family="${FONT_UI}" font-size="10" font-weight="800" letter-spacing="1.2" fill="${it.fg}" opacity="0.76">${it.label}</text></g>`);
     });
     return out.join('');
   }
 
-  /** Media-player Streak & Activity widget (840x158) — inspired by Android 16 media player in screenshot! */
-  function blockStreak(w, h, data, P, anim) {
-    const id = uid(`str-${data.login}-${w}-${P.card}`);
+  /** Activity & Streak + Contribution Heatmap (both independently toggleable!). */
+  function blockActivity(w, data, opts, P, anim, dStyle) {
+    const showStreak = opts.showStreak !== false;
+    const showGraph = opts.showGraph !== false;
+    const id = uid(`act-${data.login}-${showStreak}-${showGraph}-${P.card}`);
     const g = data.hasGraph;
     const leftVal = g ? `${data.longestStreak || 0}d` : num(data.forks);
     const leftLbl = g ? 'BEST' : 'FORKS';
@@ -611,60 +951,93 @@
     const rightLbl = g ? 'TOTAL' : 'AGE';
     const ratio = g ? clamp((data.currentStreak || 1) / Math.max(data.longestStreak || 14, 14), 0.14, 0.92) : 0.62;
 
+    if (!showStreak && !showGraph) return { svg: '', h: 0 };
+
+    // Graph-only full-width heatmap (up to 46 weeks)
+    if (!showStreak && showGraph) {
+      const h = 166;
+      const out = [
+        `<rect width="${w}" height="${h}" rx="32" fill="${P.card}"/>`,
+        `<text x="28" y="34" font-family="${FONT_UI}" font-size="10.5" font-weight="700" letter-spacing="1.5" fill="${P.muted}">${g ? 'CONTRIBUTION GRAPH' : 'TOP REPOS ACTIVITY'}</text>`,
+      ];
+      const badge = pillChip(0, 0, 24, g ? `${num(data.totalContributions)} total` : `${data.repos || 0} repos`, P.c1, P.onC1, 'bolt');
+      out.push(`<g transform="translate(${w - badge.w - 24},18)">${badge.svg}</g>`);
+      if (g && Array.isArray(data.weeks) && data.weeks.length) {
+        const weeks = data.weeks.slice(-46);
+        const cell = 11.5, gap = 4.2, cols = weeks.length;
+        const gx = (w - (cols * cell + (cols - 1) * gap)) / 2, gy = 48;
+        const levels = [P.well, P.c1, P.a2, P.a1, P.a4];
+        weeks.forEach((wk, wi) => {
+          (wk.contributionDays || []).slice(0, 7).forEach((day, di) => {
+            const c = day.contributionCount || 0;
+            const lv = c === 0 ? 0 : c <= 2 ? 1 : c <= 5 ? 2 : c <= 10 ? 3 : 4;
+            out.push(`<rect x="${(gx + wi * (cell + gap)).toFixed(1)}" y="${(gy + di * (cell + gap)).toFixed(1)}" width="${cell}" height="${cell}" rx="${lv === 4 ? 5.75 : lv >= 2 ? 4 : 3}" fill="${levels[lv]}"/>`);
+          });
+        });
+      } else {
+        const repos = (data.topRepos || []).slice(0, 14);
+        const barColors = [P.a1, P.a3, P.a4, P.a5, P.a2];
+        const maxS = Math.max(1, ...repos.map(r => (r.stars || 0) + 1));
+        const count = Math.max(repos.length, 10);
+        const bw = Math.min(34, Math.floor((w - 56 - (count - 1) * 12) / count));
+        const sx = (w - (count * bw + (count - 1) * 12)) / 2;
+        for (let i = 0; i < count; i++) {
+          const r = repos[i];
+          const frac = r ? clamp(Math.log10((r.stars || 0) + 2) / Math.log10(maxS + 2), 0.25, 1) : 0;
+          const bh = Math.max(bw, Math.round(frac * 86));
+          const bx = sx + i * (bw + 12);
+          out.push(`<rect x="${bx}" y="54" width="${bw}" height="86" rx="${bw / 2}" fill="${P.well}"/>`);
+          if (r) out.push(`<rect x="${bx}" y="${140 - bh}" width="${bw}" height="${bh}" rx="${bw / 2}" fill="${barColors[i % barColors.length]}"/>`);
+        }
+      }
+      return { svg: out.join(''), h };
+    }
+
+    // Streak-only wide sleek player bar (image 1/3 vibe)
+    if (showStreak && !showGraph) {
+      const h = 124;
+      const out = [
+        `<rect width="${w}" height="${h}" rx="34" fill="${P.card}"/>`,
+        `<text x="28" y="34" font-family="${FONT_UI}" font-size="10.5" font-weight="700" letter-spacing="1.5" fill="${P.muted}">${g ? 'ACTIVITY &amp; STREAK' : 'ACTIVITY PULSE'}</text>`,
+      ];
+      // Left scalloped pill, center hero pill, right scalloped pill
+      out.push(`<g transform="translate(64,72)">${shapeEl('cookie', 30, P.a5)}<text y="1" text-anchor="middle" font-family="${FONT_DISP}" font-size="14" font-weight="800" fill="${P.onA5}">${esc(leftVal)}</text><text y="13" text-anchor="middle" font-family="${FONT_UI}" font-size="7.5" font-weight="800" fill="${P.onA5}" opacity="0.72">${leftLbl}</text></g>`);
+      out.push(`<g transform="translate(108,44)"><rect width="204" height="56" rx="28" fill="${P.a1}"/>${icon(g ? 'fire' : 'bolt', 30, 28, 22, P.onA1)}${drawDigits(midVal, 52, 14, 28, P.onA1, 'left', 4.3, dStyle)}<text x="184" y="32" text-anchor="end" font-family="${FONT_UI}" font-size="10" font-weight="800" letter-spacing="1.1" fill="${P.onA1}" opacity="0.76">${midLbl}</text></g>`);
+      out.push(`<g transform="translate(356,72)">${shapeEl('cookie', 30, P.a3)}<text y="1" text-anchor="middle" font-family="${FONT_DISP}" font-size="14" font-weight="800" fill="${P.onA3}">${esc(rightVal)}</text><text y="13" text-anchor="middle" font-family="${FONT_UI}" font-size="7.5" font-weight="800" fill="${P.onA3}" opacity="0.72">${rightLbl}</text></g>`);
+      // Wide flowing wavy progress bar on right
+      out.push(wavyProgress(416, 72, w - 448, ratio, P, id, anim, { amp: 4, strokeWidth: 3.4 }));
+      return { svg: out.join(''), h };
+    }
+
+    // Both ON: split player + 24-week heatmap (840x158)
+    const h = 158;
     const out = [
-      `<rect width="${w}" height="${h}" rx="34" fill="${P.card}"/>`,
+      `<rect width="${w}" height="${h}" rx="32" fill="${P.card}"/>`,
       `<text x="28" y="34" font-family="${FONT_UI}" font-size="10.5" font-weight="700" letter-spacing="1.5" fill="${P.muted}">${g ? 'ACTIVITY &amp; STREAK' : 'ACTIVITY PULSE'}</text>`,
+      `<g transform="translate(56,74)">${shapeEl('cookie', 27, P.a5)}<text y="1" text-anchor="middle" font-family="${FONT_DISP}" font-size="${leftVal.length > 4 ? 12 : 14}" font-weight="800" fill="${P.onA5}">${esc(leftVal)}</text><text y="13" text-anchor="middle" font-family="${FONT_UI}" font-size="7.5" font-weight="800" letter-spacing="0.8" fill="${P.onA5}" opacity="0.72">${leftLbl}</text></g>`,
+      `<g transform="translate(96,46)"><rect width="184" height="56" rx="28" fill="${P.a1}"/>${icon(g ? 'fire' : 'bolt', 30, 28, 22, P.onA1)}${drawDigits(midVal, 50, 14, midVal.length > 4 ? 22 : 28, P.onA1, 'left', 4.3, dStyle)}<text x="164" y="32" text-anchor="end" font-family="${FONT_UI}" font-size="10" font-weight="800" letter-spacing="1.1" fill="${P.onA1}" opacity="0.76">${midLbl}</text></g>`,
+      `<g transform="translate(320,74)">${shapeEl('cookie', 27, P.a5)}<text y="1" text-anchor="middle" font-family="${FONT_DISP}" font-size="${rightVal.length > 4 ? 12 : 14}" font-weight="800" fill="${P.onA5}">${esc(rightVal)}</text><text y="13" text-anchor="middle" font-family="${FONT_UI}" font-size="7.5" font-weight="800" letter-spacing="0.8" fill="${P.onA5}" opacity="0.72">${rightLbl}</text></g>`,
+      wavyProgress(28, 128, 320, ratio, P, id, anim, { amp: 3.6, strokeWidth: 3.2 }),
     ];
 
-    // Left scalloped cookie button
-    out.push(`<g transform="translate(56,74)">`);
-    out.push(`<path d="${cookiePath(28, 9, 0.085)}" fill="${P.a5}"/>`);
-    out.push(`<text y="1" text-anchor="middle" font-family="${FONT_DISP}" font-size="${leftVal.length > 4 ? 12 : 14}" font-weight="800" fill="${P.onA5}">${esc(leftVal)}</text>`);
-    out.push(`<text y="13" text-anchor="middle" font-family="${FONT_UI}" font-size="7.5" font-weight="800" letter-spacing="0.8" fill="${P.onA5}" opacity="0.72">${leftLbl}</text>`);
-    out.push(`</g>`);
-
-    // Center big pill button
-    out.push(`<g transform="translate(96,46)">`);
-    out.push(`<rect width="184" height="56" rx="28" fill="${P.a1}"/>`);
-    out.push(icon(g ? 'fire' : 'bolt', 30, 28, 22, P.onA1));
-    out.push(drawDigits(midVal, 50, 14, midVal.length > 4 ? 22 : 28, P.onA1, 'left', 4.3));
-    out.push(`<text x="164" y="32" text-anchor="end" font-family="${FONT_UI}" font-size="10" font-weight="800" letter-spacing="1.1" fill="${P.onA1}" opacity="0.76">${midLbl}</text>`);
-    out.push(`</g>`);
-
-    // Right scalloped cookie button
-    out.push(`<g transform="translate(320,74)">`);
-    out.push(`<path d="${cookiePath(28, 9, 0.085)}" fill="${P.a5}"/>`);
-    out.push(`<text y="1" text-anchor="middle" font-family="${FONT_DISP}" font-size="${rightVal.length > 4 ? 12 : 14}" font-weight="800" fill="${P.onA5}">${esc(rightVal)}</text>`);
-    out.push(`<text y="13" text-anchor="middle" font-family="${FONT_UI}" font-size="7.5" font-weight="800" letter-spacing="0.8" fill="${P.onA5}" opacity="0.72">${rightLbl}</text>`);
-    out.push(`</g>`);
-
-    // Iconic Android 16 wavy progress bar + thumb
-    out.push(wavyProgress(28, 128, 320, ratio, P, id, anim, { amp: 3.8, strokeWidth: 3.2 }));
-
-    // Right panel: contribution dot heatmap (if GraphQL) OR playful repo star/activity pills (if REST)
     const rx = 382, rw = w - rx - 24;
     out.push(`<rect x="${rx}" y="18" width="${rw}" height="${h - 36}" rx="24" fill="${P.cardAlt}"/>`);
     if (g && Array.isArray(data.weeks) && data.weeks.length) {
       const weeks = data.weeks.slice(-24);
-      const cols = weeks.length;
-      const cell = 12, gap = 4;
-      const gridW = cols * cell + (cols - 1) * gap;
-      const gx = rx + (rw - gridW) / 2;
+      const cols = weeks.length, cell = 12, gap = 4;
+      const gx = rx + (rw - (cols * cell + (cols - 1) * gap)) / 2;
       const gy = 18 + (h - 36 - (7 * cell + 6 * gap)) / 2;
       const levels = [P.well, P.c1, P.a2, P.a1, P.a4];
       weeks.forEach((wk, wi) => {
         (wk.contributionDays || []).slice(0, 7).forEach((day, di) => {
           const c = day.contributionCount || 0;
           const lv = c === 0 ? 0 : c <= 2 ? 1 : c <= 5 ? 2 : c <= 10 ? 3 : 4;
-          const dx = gx + wi * (cell + gap), dy = gy + di * (cell + gap);
-          const rad = lv === 4 ? 6 : lv >= 2 ? 4.5 : 3.5;
-          out.push(`<rect x="${dx.toFixed(1)}" y="${dy.toFixed(1)}" width="${cell}" height="${cell}" rx="${rad}" fill="${levels[lv]}"/>`);
+          out.push(`<rect x="${(gx + wi * (cell + gap)).toFixed(1)}" y="${(gy + di * (cell + gap)).toFixed(1)}" width="${cell}" height="${cell}" rx="${lv === 4 ? 6 : lv >= 2 ? 4.5 : 3.5}" fill="${levels[lv]}"/>`);
         });
       });
     } else {
-      // Playful rounded vertical bars showing top repo stars / recent activity
       const repos = (data.topRepos || []).slice(0, 10);
-      out.push(`<text x="${rx + 20}" y="42" font-family="${FONT_UI}" font-size="10" font-weight="700" letter-spacing="1.2" fill="${P.muted}">TOP REPOS ACTIVITY · PUBLIC API</text>`);
+      out.push(`<text x="${rx + 20}" y="42" font-family="${FONT_UI}" font-size="10" font-weight="700" letter-spacing="1.2" fill="${P.muted}">TOP REPOS ACTIVITY</text>`);
       const barColors = [P.a1, P.a3, P.a4, P.a5, P.a2];
       const maxS = Math.max(1, ...repos.map(r => (r.stars || 0) + 1));
       const count = Math.max(repos.length, 8);
@@ -674,100 +1047,134 @@
         const frac = r ? clamp(Math.log10((r.stars || 0) + 2) / Math.log10(maxS + 2), 0.25, 1) : 0;
         const bh = Math.max(bw, Math.round(frac * 68));
         const bx = rx + 20 + i * (bw + 10);
-        const by = 122 - bh;
         out.push(`<rect x="${bx}" y="54" width="${bw}" height="68" rx="${bw / 2}" fill="${P.well}"/>`);
-        if (r) out.push(`<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="${bw / 2}" fill="${barColors[i % barColors.length]}"/>`);
+        if (r) out.push(`<rect x="${bx}" y="${122 - bh}" width="${bw}" height="${bh}" rx="${bw / 2}" fill="${barColors[i % barColors.length]}"/>`);
       }
     }
-    return out.join('');
+    return { svg: out.join(''), h };
   }
 
-  /** Quote card (340x204) — inspired by `"Whatever you are, be a good one."` in screenshot! */
+  /** Quote card (340x204). */
   function blockQuote(w, h, text, handle, P) {
     const clean = stripMd(text) || 'Whatever you are, be a good one.';
     const lines = wrapLines(clean, w - 84, 17, 4);
-    const totalH = lines.length * 24;
-    const startY = h / 2 - totalH / 2 + 16;
+    const startY = h / 2 - (lines.length * 24) / 2 + 16;
     const out = [
-      `<rect width="${w}" height="${h}" rx="34" fill="${P.card}"/>`,
-      quoteMark(42, 46, 0.95, P.a1, false),
-      quoteMark(w - 42, h - 46, 0.95, P.a1, true),
+      `<rect width="${w}" height="${h}" rx="32" fill="${P.card}"/>`,
+      quoteMark(42, 46, 0.92, P.a1, false),
+      quoteMark(w - 42, h - 46, 0.92, P.a1, true),
     ];
     lines.forEach((line, i) => {
       out.push(`<text x="${w / 2}" y="${(startY + i * 24).toFixed(1)}" text-anchor="middle" font-family="${FONT_DISP}" font-size="17" font-weight="600" fill="${P.ink}">${esc(line)}</text>`);
     });
-    if (handle) {
-      out.push(`<text x="28" y="${h - 22}" font-family="${FONT_UI}" font-size="11" font-weight="600" fill="${P.muted}">@${esc(handle)}</text>`);
-    }
+    if (handle) out.push(`<text x="28" y="${h - 22}" font-family="${FONT_UI}" font-size="11" font-weight="600" fill="${P.muted}">@${esc(handle)}</text>`);
     return out.join('');
   }
 
-  /** About Checklist card (488x204) — inspired by the `List` widget in screenshot! */
-  function blockAbout(w, h, title, items, P) {
-    const heading = stripMd(title) || 'About';
-    const clean = (items || []).map(s => stripMd(String(s).replace(/^[-*]\s+/, ''))).filter(Boolean).slice(0, 5);
+  /** About card (488x204) — Material You icon bullets (NO checkboxes!). */
+  function blockAbout(w, h, title, items, opts, P) {
+    const heading = stripLeadEmoji(stripMd(title)) || 'About';
+    const bulletStyle = ['icons', 'shapes', 'dots'].includes(opts.bullet) ? opts.bullet : 'icons';
+    const raw = (items || []).map(s => stripMd(String(s).replace(/^[-*]\s+/, '').replace(/^\[[ xX]\]\s*/, ''))).filter(Boolean).slice(0, 5);
     const out = [
-      `<rect width="${w}" height="${h}" rx="34" fill="${P.card}"/>`,
+      `<rect width="${w}" height="${h}" rx="32" fill="${P.card}"/>`,
       `<text x="28" y="42" font-family="${FONT_DISP}" font-size="18" font-weight="800" fill="${P.a1}">${esc(truncate(heading, w - 96, 18))}</text>`,
-      // Corner circular action button
-      `<g transform="translate(${w - 38},38)"><circle r="17" fill="${P.a1}"/>${icon('code', 0, 0, 17, P.onA1)}</g>`,
+      `<g transform="translate(${w - 38},38)">${shapeEl('clover', 17, P.c1)}${icon('sparkle', 0, 0, 15, P.a1)}</g>`,
     ];
-    const rowH = 29;
-    clean.forEach((item, i) => {
-      const y = 70 + i * rowH;
-      const checked = i % 2 === 0;
-      if (checked) {
-        out.push(`<rect x="28" y="${y - 12}" width="18" height="18" rx="6" fill="${P.a1}"/>`);
-        out.push(icon('check', 37, y - 3, 13, P.onA1));
+    const bShapes = ['circle', 'cookie', 'clover', 'hexagon', 'gem'];
+    const bBg = [P.c1, P.c3, P.c4, P.c2, P.cardAlt];
+    const bFg = [P.a1, P.a3, P.a4, P.a5, P.a2];
+    const rowH = 30;
+    raw.forEach((item, i) => {
+      const y = 74 + i * rowH;
+      const icName = bulletIconFor(item, i);
+      const clean = stripLeadEmoji(item) || item;
+      if (bulletStyle === 'shapes') {
+        out.push(`<g transform="translate(36,${y - 4})">${shapeEl(bShapes[i % bShapes.length], 6.5, bFg[i % bFg.length])}</g>`);
+        out.push(`<text x="54" y="${y + 1}" font-family="${FONT_UI}" font-size="13.5" font-weight="500" fill="${P.ink}">${esc(truncate(clean, w - 82, 13.5))}</text>`);
+      } else if (bulletStyle === 'dots') {
+        out.push(`<rect x="28" y="${y - 7}" width="14" height="6" rx="3" fill="${bFg[i % bFg.length]}"/>`);
+        out.push(`<text x="52" y="${y + 1}" font-family="${FONT_UI}" font-size="13.5" font-weight="500" fill="${P.ink}">${esc(truncate(clean, w - 80, 13.5))}</text>`);
       } else {
-        out.push(`<rect x="28" y="${y - 12}" width="18" height="18" rx="6" fill="none" stroke="${P.a3}" stroke-width="2.2"/>`);
+        // Default: Material You micro-shape icon badge
+        out.push(`<g transform="translate(38,${y - 4})">${shapeEl(bShapes[i % bShapes.length], 10.5, bBg[i % bBg.length])}${icon(icName, 0, 0, 12, bFg[i % bFg.length])}</g>`);
+        out.push(`<text x="58" y="${y + 1}" font-family="${FONT_UI}" font-size="13.5" font-weight="500" fill="${P.ink}">${esc(truncate(clean, w - 86, 13.5))}</text>`);
       }
-      out.push(`<text x="58" y="${y + 2}" font-family="${FONT_UI}" font-size="13.5" font-weight="500" fill="${P.ink}">${esc(truncate(item, w - 86, 13.5))}</text>`);
     });
-    if (!clean.length) {
-      out.push(`<text x="28" y="84" font-family="${FONT_UI}" font-size="13" fill="${P.muted}">Add bullet points in the About section.</text>`);
-    }
+    if (!raw.length) out.push(`<text x="28" y="84" font-family="${FONT_UI}" font-size="13" fill="${P.muted}">Add bullet points in the About section.</text>`);
     return out.join('');
   }
 
-  /** Tech stack card (840 x auto) with expressive shape-pill chips + decorative rounded triangle dock. */
-  function blockStack(w, title, skills, P) {
-    const heading = stripMd(title) || 'Tech stack';
-    const list = (skills || []).filter(Boolean).slice(0, 28);
+  /** Tech stack card (840 x auto) — Material You monochrome official logos!
+      stackStyle: 'pills' | 'tiles' | 'icons' · stackShape: 'mix' | <shape> */
+  function blockStack(w, title, skills, opts, P) {
+    const heading = stripLeadEmoji(stripMd(title)) || 'Tech stack';
+    const list = (skills || []).filter(Boolean).slice(0, 32);
+    const style = ['pills', 'tiles', 'icons'].includes(opts.stackStyle) ? opts.stackStyle : 'pills';
+    const shapeOpt = opts.stackShape || 'mix';
     const chipBg = [P.c1, P.c2, P.c3, P.c4, P.cardAlt];
     const chipFg = [P.onC1, P.onC2, P.onC3, P.onC4, P.ink];
-    const dotCol = [P.a1, P.a2, P.a3, P.a4, P.a5];
-    const dotShapes = ['circle', 'cookie', 'diamond', 'squircle', 'clover'];
+    const accCol = [P.a1, P.a2, P.a3, P.a4, P.a5];
+    const mixShapes = ['cookie', 'hexagon', 'squircle', 'clover', 'circle', 'arch', 'pentagon', 'octagon', 'gem'];
+    const pickShape = i => (shapeOpt === 'mix' ? mixShapes[i % mixShapes.length] : normShape(shapeOpt, 'squircle'));
 
-    const startX = 28, maxX = w - 28, gapX = 8, gapY = 8, ch = 36;
-    let cx = startX, cy = 62;
-    const chips = [];
-    list.forEach((id, i) => {
-      const label = SKILL_LABEL[id] || id;
-      const tw = measure(label, 13);
-      const cw = Math.round(36 + tw + 16);
-      if (cx + cw > maxX && cx > startX) { cx = startX; cy += ch + gapY; }
-      const bg = chipBg[i % chipBg.length], fg = chipFg[i % chipFg.length], dc = dotCol[i % dotCol.length];
-      chips.push(`<g transform="translate(${cx},${cy})"><rect width="${cw}" height="${ch}" rx="${ch / 2}" fill="${bg}"/><g transform="translate(18,${ch / 2})">${shapeEl(dotShapes[i % dotShapes.length], 7.5, dc)}</g><text x="34" y="${ch / 2 + 4.5}" font-family="${FONT_UI}" font-size="13" font-weight="600" fill="${fg}">${esc(label)}</text></g>`);
-      cx += cw + gapX;
-    });
-    const h = Math.max(122, cy + ch + 26);
+    const items = [];
+    let h = 128;
+
+    if (style === 'tiles' || style === 'icons') {
+      const isTiles = style === 'tiles';
+      const tileR = isTiles ? 26 : 24;
+      const cellW = isTiles ? 78 : 62;
+      const cellH = isTiles ? 80 : 60;
+      const padX = 28;
+      const cols = Math.max(1, Math.floor((w - padX * 2) / cellW));
+      const startX = padX + ((w - padX * 2) - cols * cellW) / 2;
+      list.forEach((id, i) => {
+        const col = i % cols, row = Math.floor(i / cols);
+        const cx = startX + col * cellW + cellW / 2;
+        const cy = 62 + row * cellH + tileR + 4;
+        const sh = pickShape(i);
+        const bg = chipBg[i % chipBg.length], fg = accCol[i % accCol.length];
+        items.push(`<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)})">${shapeEl(sh, tileR, bg)}${drawLogo(id, 0, 0, isTiles ? 24 : 22, fg, opts.logos)}</g>`);
+        if (isTiles) {
+          const lbl = truncate(SKILL_LABEL[id] || id, cellW - 6, 10.5);
+          items.push(`<text x="${cx.toFixed(1)}" y="${(cy + tileR + 15).toFixed(1)}" text-anchor="middle" font-family="${FONT_UI}" font-size="10.5" font-weight="600" fill="${P.muted}">${esc(lbl)}</text>`);
+        }
+      });
+      const rows = Math.max(1, Math.ceil(list.length / cols));
+      h = Math.max(132, 62 + rows * cellH + 22);
+    } else {
+      // 'pills' with monochrome Material You logo inside tiny shape badge
+      const startX = 28, maxX = w - 28, gapX = 8, gapY = 8, ch = 38;
+      let cx = startX, cy = 62;
+      list.forEach((id, i) => {
+        const label = SKILL_LABEL[id] || id;
+        const tw = measure(label, 12.5);
+        const cw = Math.round(40 + tw + 16);
+        if (cx + cw > maxX && cx > startX) { cx = startX; cy += ch + gapY; }
+        const bg = chipBg[i % chipBg.length], fg = chipFg[i % chipFg.length], ac = accCol[i % accCol.length];
+        items.push(`<g transform="translate(${cx},${cy})"><rect width="${cw}" height="${ch}" rx="${ch / 2}" fill="${bg}"/><g transform="translate(20,${ch / 2})">${drawLogo(id, 0, 0, 17, ac, opts.logos)}</g><text x="38" y="${ch / 2 + 4.3}" font-family="${FONT_UI}" font-size="12.5" font-weight="600" fill="${fg}">${esc(label)}</text></g>`);
+        cx += cw + gapX;
+      });
+      h = Math.max(124, cy + ch + 26);
+    }
+
     const countPill = pillChip(0, 0, 26, `${list.length} tools`, P.cardAlt, P.muted);
     const out = [
-      `<rect width="${w}" height="${h}" rx="34" fill="${P.card}"/>`,
+      `<rect width="${w}" height="${h}" rx="32" fill="${P.card}"/>`,
       `<text x="28" y="40" font-family="${FONT_DISP}" font-size="17" font-weight="800" fill="${P.a1}">${esc(heading)}</text>`,
       `<g transform="translate(${w - countPill.w - 26},20)">${countPill.svg}</g>`,
-      ...chips,
+      ...items,
     ];
     return { svg: out.join(''), h };
   }
 
   /* ==========================================================================
-     PUBLIC RENDERERS (each returns a complete SVG document string)
+     PUBLIC RENDERERS
      ========================================================================== */
 
   function renderBento(data, opts = {}) {
-    const { P, anim } = themeFrom(opts);
+    const { P, anim, digits } = themeFrom(opts);
     const hide = new Set(String(opts.hide || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
     const W = 840, gap = 12;
     let y = 0;
@@ -775,27 +1182,29 @@
 
     if (!hide.has('hero')) {
       parts.push(`<g transform="translate(0,${y})">${blockProfile(540, 224, data, opts, P, anim)}</g>`);
-      parts.push(`<g transform="translate(552,${y})">${blockHeroSide(data, P, anim)}</g>`);
+      parts.push(`<g transform="translate(552,${y})">${blockHeroSide(data, opts, P, anim, digits)}</g>`);
       y += 224 + gap;
     }
 
     const showLangs = !hide.has('langs');
     const showStats = !hide.has('stats');
     if (showLangs && showStats) {
-      parts.push(`<g transform="translate(0,${y})">${blockLangs(414, 224, data, P, anim)}</g>`);
-      parts.push(`<g transform="translate(426,${y})">${blockStats(414, 224, data, P)}</g>`);
+      parts.push(`<g transform="translate(0,${y})">${blockLangs(414, 224, data, opts, P, anim, digits)}</g>`);
+      parts.push(`<g transform="translate(426,${y})">${blockStats(414, 224, data, opts, P, anim, digits)}</g>`);
       y += 224 + gap;
     } else if (showLangs) {
-      parts.push(`<g transform="translate(0,${y})">${blockLangs(W, 224, data, P, anim)}</g>`);
+      parts.push(`<g transform="translate(0,${y})">${blockLangs(W, 224, data, opts, P, anim, digits)}</g>`);
       y += 224 + gap;
     } else if (showStats) {
-      parts.push(`<g transform="translate(0,${y})">${blockStats(W, 224, data, P)}</g>`);
+      parts.push(`<g transform="translate(0,${y})">${blockStats(W, 224, data, opts, P, anim, digits)}</g>`);
       y += 224 + gap;
     }
 
-    if (!hide.has('streak')) {
-      parts.push(`<g transform="translate(0,${y})">${blockStreak(W, 158, data, P, anim)}</g>`);
-      y += 158 + gap;
+    const showStreak = !hide.has('streak');
+    const showGraph = !hide.has('graph');
+    if (showStreak || showGraph) {
+      const act = blockActivity(W, data, { ...opts, showStreak, showGraph }, P, anim, digits);
+      if (act.h) { parts.push(`<g transform="translate(0,${y})">${act.svg}</g>`); y += act.h + gap; }
     }
 
     const showQuote = !hide.has('quote');
@@ -804,19 +1213,18 @@
     const aboutItems = Array.isArray(opts.about) ? opts.about : String(opts.about || '').split(/\||\n/).filter(Boolean);
     if (showQuote && showAbout) {
       parts.push(`<g transform="translate(0,${y})">${blockQuote(340, 204, quoteText, data.login, P)}</g>`);
-      parts.push(`<g transform="translate(352,${y})">${blockAbout(488, 204, opts.aboutTitle || 'About', aboutItems, P)}</g>`);
+      parts.push(`<g transform="translate(352,${y})">${blockAbout(488, 204, opts.aboutTitle || 'About', aboutItems, opts, P)}</g>`);
       y += 204 + gap;
     } else if (showQuote) {
-      parts.push(`<g transform="translate(0,${y})">${blockQuote(W, 180, quoteText, data.login, P)}</g>`);
-      y += 180 + gap;
+      parts.push(`<g transform="translate(0,${y})">${blockQuote(W, 176, quoteText, data.login, P)}</g>`);
+      y += 176 + gap;
     } else if (showAbout) {
-      parts.push(`<g transform="translate(0,${y})">${blockAbout(W, 204, opts.aboutTitle || 'About', aboutItems, P)}</g>`);
+      parts.push(`<g transform="translate(0,${y})">${blockAbout(W, 204, opts.aboutTitle || 'About', aboutItems, opts, P)}</g>`);
       y += 204 + gap;
     }
 
     if (!parts.length) return renderHero(data, opts);
-    const totalH = Math.max(120, y - gap);
-    return wrapSvg(W, totalH, `${data.name || data.login || 'GitHub'} — Material You Bento`, parts.join(''), { anim, P, frame: opts.frame === true || opts.frame === '1' });
+    return wrapSvg(W, Math.max(120, y - gap), `${data.name || data.login || 'GitHub'} — Material You Bento`, parts.join(''), { anim, P, frame: opts.frame === true || opts.frame === '1' });
   }
 
   function renderHero(data, opts = {}) {
@@ -825,18 +1233,24 @@
   }
 
   function renderStats(data, opts = {}) {
-    const { P, anim } = themeFrom(opts);
-    return wrapSvg(414, 224, `${data.login} GitHub stats`, blockStats(414, 224, data, P), { anim, P });
+    const { P, anim, digits } = themeFrom(opts);
+    const w = clamp(Number(opts.w) || 414, 340, 840);
+    return wrapSvg(w, 224, `${data.login} GitHub stats`, blockStats(w, 224, data, opts, P, anim, digits), { anim, P });
   }
 
   function renderLangs(data, opts = {}) {
-    const { P, anim } = themeFrom(opts);
-    return wrapSvg(414, 224, `${data.login} top languages`, blockLangs(414, 224, data, P, anim), { anim, P });
+    const { P, anim, digits } = themeFrom(opts);
+    const w = clamp(Number(opts.w) || 414, 340, 840);
+    return wrapSvg(w, 224, `${data.login} top languages`, blockLangs(w, 224, data, opts, P, anim, digits), { anim, P });
   }
 
   function renderStreak(data, opts = {}) {
-    const { P, anim } = themeFrom(opts);
-    return wrapSvg(840, 158, `${data.login} activity and streak`, blockStreak(840, 158, data, P, anim), { anim, P });
+    const { P, anim, digits } = themeFrom(opts);
+    const hide = new Set(String(opts.hide || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
+    const showStreak = opts.showStreak !== false && !hide.has('streak');
+    const showGraph = opts.showGraph !== false && !hide.has('graph');
+    const act = blockActivity(840, data, { ...opts, showStreak, showGraph }, P, anim, digits);
+    return wrapSvg(840, act.h || 124, `${data.login} activity and streak`, act.svg, { anim, P });
   }
 
   function renderQuote(data, opts = {}) {
@@ -850,13 +1264,13 @@
     const { P, anim } = themeFrom(opts);
     const w = clamp(Number(opts.w) || 414, 260, 840);
     const items = Array.isArray(opts.about) ? opts.about : String(opts.about || '').split(/\||\n/).filter(Boolean);
-    return wrapSvg(w, 204, opts.aboutTitle || 'About', blockAbout(w, 204, opts.aboutTitle || 'About', items, P), { anim, P });
+    return wrapSvg(w, 204, opts.aboutTitle || 'About', blockAbout(w, 204, opts.aboutTitle || 'About', items, opts, P), { anim, P });
   }
 
   function renderStack(opts = {}) {
     const { P, anim } = themeFrom(opts);
     const skills = Array.isArray(opts.skills) ? opts.skills : String(opts.skills || '').split(',').map(s => s.trim()).filter(Boolean);
-    const { svg, h } = blockStack(840, opts.title || 'Tech stack', skills, P);
+    const { svg, h } = blockStack(840, opts.title || 'Tech stack', skills, opts, P);
     return wrapSvg(840, h, opts.title || 'Tech stack', svg, { anim, P });
   }
 
@@ -867,12 +1281,7 @@
     const desc = wrapLines(repo.description || 'No description provided yet.', w - 56, 13, 2);
     const hKey = uid(name);
     const shape = SHAPES[(hKey.charCodeAt(2) || 0) % SHAPES.length];
-    const accents = [
-      { bg: P.a1, fg: P.onA1 },
-      { bg: P.a3, fg: P.onA3 },
-      { bg: P.a4, fg: P.onA4 },
-      { bg: P.a5, fg: P.onA5 },
-    ];
+    const accents = [{ bg: P.a1, fg: P.onA1 }, { bg: P.a3, fg: P.onA3 }, { bg: P.a4, fg: P.onA4 }, { bg: P.a5, fg: P.onA5 }];
     const ac = accents[(hKey.charCodeAt(3) || 1) % accents.length];
     const out = [
       `<rect width="${w}" height="${h}" rx="32" fill="${P.card}"/>`,
@@ -881,9 +1290,7 @@
       `<text x="78" y="59" font-family="${FONT_MONO}" font-size="10.5" fill="${P.muted}">${esc(repo.owner || opts.u || 'github')}</text>`,
       `<g transform="translate(${w - 38},40)"><circle r="16" fill="${P.cardAlt}"/>${icon('arrowUR', 0, 0, 16, P.a1)}</g>`,
     ];
-    desc.forEach((line, i) => {
-      out.push(`<text x="28" y="${84 + i * 18}" font-family="${FONT_UI}" font-size="13" fill="${P.muted}">${esc(line)}</text>`);
-    });
+    desc.forEach((line, i) => out.push(`<text x="28" y="${84 + i * 18}" font-family="${FONT_UI}" font-size="13" fill="${P.muted}">${esc(line)}</text>`));
     let cx = 28;
     const pills = [];
     if (repo.language) pills.push({ label: repo.language, bg: P.c1, fg: P.onC1, ic: 'code', icCol: ac.bg });
@@ -897,46 +1304,129 @@
     return wrapSvg(w, h, `${repo.name} repository`, out.join(''), { anim, P });
   }
 
+  /** Clickable social badge — FIXED Primary / Tonal / Brand color modes! */
   function renderSocial(opts = {}) {
     const { P, anim } = themeFrom(opts);
     const key = String(opts.type || 'link').toLowerCase();
-    const meta = SOCIAL_MAP[key] || { label: opts.label || key };
+    const meta = SOCIAL_MAP[key] || { label: opts.label || key, color: '' };
     const label = truncate(opts.label || meta.label || 'Link', 120, 13);
-    const colorMode = opts.colorMode || 'material';
-    const bg = colorMode === 'material' ? P.a1 : colorMode === 'brand' ? P.card : P.c2;
-    const fg = colorMode === 'material' ? P.onA1 : colorMode === 'brand' ? P.ink : P.onC2;
-    const shape = SHAPES.includes(opts.shape) ? opts.shape : 'pill';
+    const colorMode = opts.colorMode || opts.cm || 'material';
+    const shape = normShape(opts.shape, 'pill');
+
+    let bg = P.a1, fg = P.onA1, stroke = '', badgeBg = P.onA1, badgeFg = P.a1;
+    if (colorMode === 'tonal') {
+      bg = P.c1; fg = P.onC1; stroke = ` stroke="${P.a1}" stroke-width="1.5" stroke-opacity="0.55"`;
+      badgeBg = P.a1; badgeFg = P.onA1;
+    } else if (colorMode === 'brand') {
+      const rawHex = meta.color ? '#' + meta.color.replace('#', '') : P.a1;
+      const isBlack = rawHex.toLowerCase() === '#000000' || rawHex.toLowerCase() === '#0a0a0a';
+      bg = isBlack && P.dark ? '#1c1c21' : rawHex;
+      fg = M3.contrastOn(bg);
+      stroke = isBlack && P.dark ? ' stroke="#464652" stroke-width="1.4"' : '';
+      badgeBg = fg === '#ffffff' ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.14)';
+      badgeFg = fg;
+    }
 
     if (opts.compact === true || opts.compact === '1') {
-      // Expressive square shape tile (cookie, octagon, clover, squircle, arch)
       const s = 68;
-      const body = `<g transform="translate(${s / 2},${s / 2})">${shapeEl(shape, 29, bg)}${icon(key, 0, 0, 24, fg)}</g>`;
+      const tileShape = shape === 'pill' ? 'squircle' : shape;
+      const body = `<g transform="translate(${s / 2},${s / 2})">${shapeEl(tileShape, 28, bg, stroke)}${icon(key, 0, 0, 23, colorMode === 'tonal' ? P.a1 : fg)}</g>`;
       return wrapSvg(s, s, label, body, { anim, P });
     }
     const h = 44;
     const w = Math.max(108, Math.round(48 + measure(label, 13) + 18));
-    const badgeBg = colorMode === 'material' ? P.onA1 : colorMode === 'brand' ? P.a1 : P.a2;
-    const badgeFg = colorMode === 'material' ? P.a1 : colorMode === 'brand' ? P.onA1 : P.onA2;
-    const body = `<rect width="${w}" height="${h}" rx="22" fill="${bg}"/>
-      <g transform="translate(22,${h / 2})">${shapeEl(shape === 'pill' ? 'circle' : shape, 14, badgeBg)}${icon(key, 0, 0, 15, badgeFg)}</g>
+    const iconShape = shape === 'pill' ? 'circle' : shape;
+    const body = `<rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="21" fill="${bg}"${stroke}/>
+      <g transform="translate(22,${h / 2})">${shapeEl(iconShape, 13.5, badgeBg)}${icon(key, 0, 0, 14.5, badgeFg)}</g>
       <text x="46" y="${h / 2 + 4.5}" font-family="${FONT_UI}" font-size="13" font-weight="700" fill="${fg}">${esc(label)}</text>`;
     return wrapSvg(w, h, label, body, { anim, P });
   }
 
   function renderFooter(opts = {}) {
     const { P, anim } = themeFrom(opts);
-    const w = 840, h = 76;
+    const w = 840, h = 68;
+    const showWave = opts.wave !== false && opts.wave !== '0';
     const id = uid(`ft-${opts.text || ''}-${P.card}`);
-    const text = truncate(stripMd(opts.text) || 'Thanks for stopping by', 420, 13.5);
+    const text = truncate(stripLeadEmoji(stripMd(opts.text)) || 'Thanks for stopping by', 420, 13.5);
     const pill = pillChip(0, 0, 38, text, P.card, P.ink, 'sparkle', P.a1, P.onA1);
     const px = (w - pill.w) / 2;
     const sideW = Math.max(40, px - 24);
-    const body = [
-      wavyProgress(10, h / 2, sideW, 1, P, id + 'l', anim, { amp: 4, strokeWidth: 3, thumb: false, color: P.a1 }),
-      wavyProgress(px + pill.w + 14, h / 2, sideW, 1, P, id + 'r', anim, { amp: 4, strokeWidth: 3, thumb: false, color: P.a3 }),
-      `<g transform="translate(${px.toFixed(1)},${(h - 38) / 2})">${pill.svg}</g>`,
-    ].join('');
-    return wrapSvg(w, h, text, body, { anim, P });
+    const parts = [];
+    if (showWave) {
+      parts.push(wavyProgress(10, h / 2, sideW, 1, P, id + 'l', anim, { amp: 3.6, strokeWidth: 3, thumb: false, color: P.a1 }));
+      parts.push(wavyProgress(px + pill.w + 14, h / 2, sideW, 1, P, id + 'r', anim, { amp: 3.6, strokeWidth: 3, thumb: false, color: P.a3 }));
+    }
+    parts.push(`<g transform="translate(${px.toFixed(1)},${(h - 38) / 2})">${pill.svg}</g>`);
+    return wrapSvg(w, h, text, parts.join(''), { anim, P });
+  }
+
+  /** Framed custom image widget (12 M3 Expressive shapes + wide Caelestia media banner). */
+  function renderImage(imageDataUri, opts = {}) {
+    const { P, anim } = themeFrom(opts);
+    const uri = safeDataUri(imageDataUri);
+    const frameOpt = opts.imgFrame || opts.shape || 'hexagon';
+    const isBanner = frameOpt === 'banner';
+    const shape = isBanner ? 'squircle' : normShape(frameOpt, 'hexagon');
+    const border = ['ring', 'none', 'double', 'card'].includes(opts.border) ? opts.border : 'ring';
+    const caption = truncate(stripMd(opts.caption || ''), 280, 13);
+    const sizeKey = opts.size || 'md';
+    const par = opts.fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice';
+    const id = uid(`img-${shape}-${border}-${sizeKey}-${caption}-${P.card}`);
+
+    if (isBanner) {
+      // Wide Caelestia media-backdrop card (like `Kicking Cars` in image 2)
+      const w = sizeKey === 'sm' ? 320 : sizeKey === 'md' ? 414 : sizeKey === 'wide' ? 620 : 840;
+      const h = sizeKey === 'full' ? 240 : sizeKey === 'wide' ? 200 : 170;
+      const pad = border === 'ring' ? 6 : 0;
+      const iw = w - pad * 2, ih = h - pad * 2;
+      const out = [
+        `<defs><clipPath id="${id}-c"><rect x="${pad}" y="${pad}" width="${iw}" height="${ih}" rx="30"/></clipPath>`,
+        `<linearGradient id="${id}-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${P.card}" stop-opacity="0.05"/><stop offset="100%" stop-color="${P.card}" stop-opacity="0.82"/></linearGradient></defs>`,
+      ];
+      if (border === 'double') out.push(`<rect x="6" y="6" width="${w - 6}" height="${h - 6}" rx="32" fill="${P.c1}"/>`);
+      if (border === 'ring') out.push(`<rect width="${w}" height="${h}" rx="34" fill="${P.a1}"/>`);
+      out.push(`<g clip-path="url(#${id}-c)"><rect x="${pad}" y="${pad}" width="${iw}" height="${ih}" fill="${P.cardAlt}"/>`);
+      if (uri) out.push(`<image href="${uri}" x="${pad}" y="${pad}" width="${iw}" height="${ih}" preserveAspectRatio="${par}"/>`);
+      else out.push(icon('image', w / 2, h / 2 - (caption ? 10 : 0), 46, P.muted));
+      if (caption) {
+        out.push(`<rect x="${pad}" y="${pad}" width="${iw}" height="${ih}" fill="url(#${id}-g)"/>`);
+        const capPill = pillChip(0, 0, 32, caption, P.card, P.ink, 'sparkle', P.a1, P.onA1);
+        out.push(`<g transform="translate(${pad + 18},${h - pad - 48})">${capPill.svg}</g>`);
+      }
+      out.push('</g>');
+      return wrapSvg(w, h, caption || 'Framed image', out.join(''), { anim: false, P });
+    }
+
+    const baseSize = sizeKey === 'sm' ? 200 : sizeKey === 'wide' ? 380 : sizeKey === 'full' ? 460 : 280;
+    const isCard = border === 'card';
+    const w = shape === 'pill' ? Math.round(baseSize * 1.24) : baseSize;
+    const capH = caption && isCard ? 36 : 0;
+    const h = baseSize + capH;
+    const cx = w / 2, cy = baseSize / 2;
+    const margin = isCard ? 26 : border === 'ring' ? 16 : border === 'double' ? 18 : 8;
+    const r = baseSize / 2 - margin;
+    const imgSpan = shape === 'pill' ? r * 2.4 : r * 2;
+    const spin = anim && border === 'ring' && SPIN_SHAPES.has(shape) ? ' class="spin-slow"' : '';
+    const out = [`<defs><clipPath id="${id}-c">${shapeEl(shape, r, '#fff')}</clipPath></defs>`];
+
+    if (isCard) out.push(`<rect width="${w}" height="${h}" rx="34" fill="${P.card}"/>`);
+    if (border === 'double') out.push(`<g transform="translate(${cx + 7},${cy + 7})">${shapeEl(shape, r, P.a1, 'opacity="0.55"')}</g>`);
+    if (border === 'ring') out.push(`<g transform="translate(${cx},${cy})">${shapeEl(shape, r + 9, P.a1, spin)}</g>`);
+    out.push(`<g transform="translate(${cx},${cy})">`);
+    out.push(shapeEl(shape, r, P.cardAlt));
+    if (uri) out.push(`<g clip-path="url(#${id}-c)"><image href="${uri}" x="${-imgSpan / 2}" y="${-imgSpan / 2}" width="${imgSpan}" height="${imgSpan}" preserveAspectRatio="${par}"/></g>`);
+    else out.push(icon('image', 0, 0, Math.round(r * 0.55), P.muted));
+    out.push('</g>');
+
+    if (caption) {
+      if (isCard) {
+        out.push(`<text x="${cx}" y="${baseSize + 18}" text-anchor="middle" font-family="${FONT_UI}" font-size="13" font-weight="600" fill="${P.ink}">${esc(caption)}</text>`);
+      } else {
+        const capPill = pillChip(0, 0, 28, caption, P.card, P.ink, 'sparkle', P.a1, P.onA1);
+        out.push(`<g transform="translate(${((w - capPill.w) / 2).toFixed(1)},${baseSize - 34})">${capPill.svg}</g>`);
+      }
+    }
+    return wrapSvg(w, h, caption || 'Framed image', out.join(''), { anim, P });
   }
 
   function renderError(message, opts = {}) {
@@ -955,7 +1445,8 @@
   const api = {
     renderBento, renderHero, renderStats, renderLangs, renderStreak,
     renderQuote, renderAbout, renderStack, renderRepo, renderSocial,
-    renderFooter, renderError, SHAPES, normSeed, normVariant,
+    renderFooter, renderImage, renderError,
+    SHAPES, shapePath, langToId, normSeed, normVariant,
   };
   global.Widgets = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

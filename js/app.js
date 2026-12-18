@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { SKILLS, LANG_MAP, SOCIALS, SWATCHES, BANNERS, CARD_THEMES } = window.RY_DATA;
+  const { SKILLS, LANG_MAP, SIMPLE_SLUG, SHAPES_META, SOCIALS, SWATCHES, BANNERS, CARD_THEMES } = window.RY_DATA;
   const STORE = 'readme-you:v1';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -12,6 +12,7 @@
   const SECTIONS = [
     { id: 'header', icon: 'waving_hand', label: 'Header' },
     { id: 'about', icon: 'person', label: 'About' },
+    { id: 'images', icon: 'image', label: 'Images' },
     { id: 'skills', icon: 'code_blocks', label: 'Stack' },
     { id: 'socials', icon: 'alternate_email', label: 'Socials' },
     { id: 'stats', icon: 'monitoring', label: 'Stats' },
@@ -26,19 +27,21 @@
     header: {
       enabled: true, banner: true, bannerType: 'waving', typing: true,
       quoteEnabled: true, quote: 'Whatever you are, be a good one.',
+      heroStyle: 'card', avatarShape: 'hexagon', rankShape: 'cookie',
       greeting: "Hi there 👋, I'm {name}", bio: '',
       lines: 'Developer & open-source enjoyer\nRicing Linux one dotfile at a time\nAlways learning something new ✨',
     },
     about: {
-      enabled: true, title: '🙋 About me',
+      enabled: true, title: '🙋 About me', bullet: 'icons',
       text: "🔭 I'm currently working on **something awesome**\n🌱 I'm currently learning **new things every day**\n💬 Ask me about **Linux, ricing & open source**\n⚡ Fun fact: **I use Arch, btw**",
     },
-    skills: { enabled: true, title: '🛠️ Tech stack', list: ['js', 'ts', 'py', 'react', 'nodejs', 'git', 'linux', 'arch'], perline: 12 },
+    images: { enabled: true, list: [] },
+    skills: { enabled: true, title: '🛠️ Tech stack', style: 'pills', shape: 'mix', list: ['js', 'ts', 'py', 'react', 'nodejs', 'git', 'linux', 'arch'], perline: 12 },
     socials: { enabled: true, title: '🌐 Connect with me', style: 'for-the-badge', colorMode: 'material', compact: false, links: Object.fromEntries(SOCIALS.map(s => [s.key, ''])) },
-    stats: { enabled: true, title: '📊 GitHub stats', card: true, langs: true, streak: true, graph: false, trophy: false, allCommits: true, base: window.Gen.DEFAULT_GRS },
+    stats: { enabled: true, title: '📊 GitHub stats', style: 'bento', langsStyle: 'liquid', card: true, langs: true, streak: true, graph: true, trophy: false, allCommits: true, base: window.Gen.DEFAULT_GRS },
     repos: { enabled: true, title: '📌 Featured projects', list: [] },
     extras: { enabled: true, visitor: true, footerWave: true, footerText: 'Thanks for stopping by ✨' },
-    style: { renderer: 'pixel', layout: 'bento', frame: true, animate: true, fromAvatar: true, seed: '#36B5C5', variant: 'tonalSpot', mode: 'dark', assetMode: 'dark', cardTheme: 'material', align: 'center', apiBase: '' },
+    style: { renderer: 'pixel', layout: 'bento', surface: 'caelestia', digits: 'round', frame: true, animate: true, fromAvatar: true, seed: '#36B5C5', variant: 'tonalSpot', mode: 'dark', assetMode: 'dark', cardTheme: 'material', align: 'center', apiBase: '' },
     cache: { profile: null, repos: [], stats: null },
   };
 
@@ -68,6 +71,9 @@
   let appScheme, assetScheme;
   let avatarDataUri = '';
   let activeBlobs = [];
+  const logoCache = {};
+  const attemptedLogos = new Set();
+  const localImages = {}; // runtime map: imageItem.id -> data:image/...;base64,...
 
   /* ---------------- shapes ---------------- */
   function cookie(lobes, amp, n = 180) {
@@ -222,25 +228,101 @@
     };
   }
 
+  const toQs = obj => Object.entries(obj)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+
+  let logoTimer;
+  function ensureLogos(extraIds = []) {
+    const needed = new Set([
+      ...(state.skills.list || []),
+      ...extraIds,
+    ].map(s => String(s || '').toLowerCase().trim()).filter(id => id && !attemptedLogos.has(id)));
+    if (!needed.size) return;
+    const batch = [...needed].slice(0, 32);
+    batch.forEach(id => attemptedLogos.add(id));
+    clearTimeout(logoTimer);
+    logoTimer = setTimeout(async () => {
+      let added = 0;
+      const tryDirect = async ids => {
+        await Promise.all(ids.map(async id => {
+          const slug = SIMPLE_SLUG[id] || id.replace(/[^a-z0-9]/g, '');
+          if (!slug) return;
+          try {
+            const r = await fetch(`https://cdn.simpleicons.org/${slug}`);
+            if (!r.ok) return;
+            const txt = await r.text();
+            const m = txt.match(/<path[^>]*\sd="([^"]+)"/i);
+            if (m && m[1]) { logoCache[id] = m[1].trim(); added++; }
+          } catch { /* ignore */ }
+        }));
+      };
+      if (location.protocol === 'http:' || location.protocol === 'https:') {
+        try {
+          const r = await fetch('/api/icons?i=' + encodeURIComponent(batch.join(',')));
+          if (r.ok && (r.headers.get('content-type') || '').includes('application/json')) {
+            const json = await r.json();
+            Object.entries(json.logos || {}).forEach(([k, v]) => { if (v) { logoCache[k] = v; added++; } });
+          } else {
+            await tryDirect(batch);
+          }
+        } catch {
+          await tryDirect(batch);
+        }
+      } else {
+        await tryDirect(batch);
+      }
+      if (added > 0 && state.style.renderer !== 'classic') renderOutput(true);
+    }, 120);
+  }
+
   function svgBlobUrl(svg) {
     const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
     activeBlobs.push(url);
     return url;
   }
 
+  function widgetOptsFromParams(params, mode) {
+    return {
+      ...params,
+      mode,
+      surface: params.sf,
+      digits: params.dg,
+      avatarShape: params.av,
+      rankShape: params.rk,
+      heroStyle: params.hs,
+      statsStyle: params.ss,
+      langsStyle: params.ls,
+      stackStyle: params.st,
+      stackShape: params.sh,
+      bullet: params.bl,
+      colorMode: params.cm,
+      w: params.cw,
+      imgFrame: params.shape,
+      border: params.bd,
+      size: params.sz,
+      caption: params.cap,
+      skills: params.skills || params.os,
+      wave: params.wave !== '0',
+      logos: logoCache,
+    };
+  }
+
   function renderPixelWidget(item, data, mode) {
-    const p = { ...item.params, mode, colorMode: item.params.cm, w: item.params.cw };
+    const p = widgetOptsFromParams(item.params || {}, mode);
     switch (item.widget) {
       case 'bento': return Widgets.renderBento(data, p);
       case 'hero': return Widgets.renderHero(data, p);
       case 'stats': return Widgets.renderStats(data, p);
       case 'langs': return Widgets.renderLangs(data, p);
       case 'streak': return Widgets.renderStreak(data, p);
+      case 'graph': return Widgets.renderStreak(data, { ...p, showStreak: false, showGraph: true });
       case 'quote': return Widgets.renderQuote(data, p);
       case 'about': return Widgets.renderAbout(data, { ...p, aboutTitle: p.title || p.aboutTitle });
       case 'stack': return Widgets.renderStack(p);
       case 'social': return Widgets.renderSocial(p);
       case 'footer': return Widgets.renderFooter(p);
+      case 'image': return Widgets.renderImage(localImages[item.localId] || '', p);
       case 'repo': {
         const found = (state.cache.repos || []).find(r => r.name === p.repo);
         const repo = found
@@ -257,7 +339,8 @@
     const md = Gen.build(state, assetScheme);
     const previewMode = effectivePreviewMode();
     const cs = state.cache.stats;
-    const key = `${md}|${previewMode}|${avatarDataUri.length}|${state.style.renderer}|${cs ? (cs.hasGraph ? 'g' : 'r') + (cs.totalContributions || 0) : 'n'}`;
+    const localSig = Object.entries(localImages).map(([k, v]) => `${k}:${v.length}`).join(',');
+    const key = `${md}|${previewMode}|${avatarDataUri.length}|${state.style.renderer}|${Object.keys(logoCache).length}|${localSig}|${cs ? (cs.hasGraph ? 'g' : 'r') + (cs.totalContributions || 0) : 'n'}`;
     $('#ghUser').textContent = (state.username || 'username').trim() || 'username';
     if (md !== lastMd) {
       lastMd = md;
@@ -272,8 +355,9 @@
       activeBlobs.forEach(u => URL.revokeObjectURL(u));
       activeBlobs = [];
       if (isPixel && window.Widgets) {
-        const { rows } = Gen.pixelSpecs(state);
+        const { rows } = Gen.pixelSpecs(state, assetScheme);
         const data = buildPreviewData();
+        ensureLogos((data.languages || []).slice(0, 5).map(l => Widgets.langToId(l.name)));
         const alignCls = state.style.align === 'left' ? ' align-left' : '';
         const stack = document.createElement('div');
         stack.className = 'px-stack';
@@ -285,6 +369,28 @@
             img.src = svgBlobUrl(renderPixelWidget(row.item, data, previewMode));
             img.alt = row.item.alt;
             r.appendChild(img);
+          } else if (row.kind === 'visitor') {
+            r.className = 'px-row visitor' + alignCls;
+            const img = document.createElement('img');
+            img.src = row.item.src;
+            img.alt = row.item.alt;
+            r.appendChild(img);
+          } else if (row.kind === 'images') {
+            r.className = 'px-row images' + alignCls;
+            for (const it of row.items) {
+              const img = document.createElement('img');
+              img.alt = it.alt;
+              if (it.params.src && (location.protocol === 'http:' || location.protocol === 'https:')) {
+                img.src = `/api/image?${toQs({ ...it.params, mode: previewMode })}`;
+                img.addEventListener('error', () => {
+                  img.src = svgBlobUrl(Widgets.renderImage('', widgetOptsFromParams(it.params, previewMode)));
+                }, { once: true });
+              } else {
+                img.src = svgBlobUrl(renderPixelWidget(it, data, previewMode));
+              }
+              if (it.width && String(it.width).endsWith('%')) img.style.width = it.width;
+              r.appendChild(img);
+            }
           } else {
             const extra = row.kind === 'socials' ? ` socials${state.socials.compact ? ' compact' : ''}` : ' two';
             r.className = 'px-row' + extra + alignCls;
@@ -315,7 +421,7 @@
         img.replaceWith(span);
       }, { once: true }));
     };
-    immediate ? paint() : (previewTimer = setTimeout(paint, isPixel ? 60 : 350));
+    immediate ? paint() : (previewTimer = setTimeout(paint, isPixel ? 70 : 350));
   }
 
   function highlight(md) {
@@ -380,13 +486,15 @@
       const conf = state[sec.dataset.section];
       if (conf && 'enabled' in conf) sec.classList.toggle('off', !conf.enabled);
     });
+    const sw = $('#stackShapeWrap');
+    if (sw) sw.hidden = state.skills.style === 'pills';
   }
 
   function onChange(path, fromUser = true) {
     if (path === 'style.seed' && fromUser) state.style.fromAvatar = false;
     if (path === 'style.fromAvatar' && state.style.fromAvatar && state.cache.profile) extractAvatar(state.cache.profile.avatar_url);
     if (path.startsWith('style.')) { applyTheme(); syncInputs(); }
-    if (path.endsWith('.enabled')) updateSectionStates();
+    if (path.endsWith('.enabled') || path === 'skills.style') updateSectionStates();
     save();
     renderOutput();
   }
@@ -403,6 +511,7 @@
     const el = e.target;
     if (!el.matches || !el.matches('[data-bind]')) return;
     if (el.type === 'checkbox') { setPath(state, el.dataset.bind, el.checked); onChange(el.dataset.bind); }
+    else if (el.tagName === 'SELECT') { setPath(state, el.dataset.bind, el.value); onChange(el.dataset.bind); }
   });
   document.addEventListener('click', e => {
     const segBtn = e.target.closest('[data-seg] [data-value]');
@@ -455,8 +564,164 @@
   function buildStatic() {
     $('#bannerSelect').innerHTML = BANNERS.map(b => `<option value="${b}">${b}</option>`).join('');
     $('#cardThemeSelect').innerHTML = Object.entries(CARD_THEMES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+    const shapeOpts = SHAPES_META.map(([k, lbl]) => `<option value="${k}">${lbl}</option>`).join('');
+    $('#avatarShapeSelect').innerHTML = shapeOpts;
+    $('#rankShapeSelect').innerHTML = shapeOpts;
+    $('#stackShapeSelect').innerHTML = `<option value="mix">Mixed (varied)</option>${shapeOpts}`;
     $('#socialFields').innerHTML = SOCIALS.map(s =>
       `<label class="field field-icon"><span class="icon">${s.icon}</span><span class="field-stack"><span class="field-label">${s.label}</span><input data-bind="socials.links.${s.key}" placeholder="${esc(s.ph)}" spellcheck="false"></span></label>`).join('');
+  }
+
+  /* ---------------- framed custom images ---------------- */
+  const IMG_FRAMES = [...SHAPES_META, ['banner', 'Wide banner']];
+  function renderImages() {
+    const list = state.images.list || [];
+    const frameOpts = cur => IMG_FRAMES.map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${l}</option>`).join('');
+    const borderOpts = cur => [['ring', 'Ring'], ['none', 'None'], ['double', 'Double offset'], ['card', 'Card']]
+      .map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${l}</option>`).join('');
+    const sizeOpts = cur => [['sm', 'Small'], ['md', 'Medium'], ['wide', 'Wide'], ['full', 'Full']]
+      .map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${l}</option>`).join('');
+
+    $('#imageList').innerHTML = list.length
+      ? list.map((im, i) => {
+        const hasLocal = Boolean(localImages[im.id]);
+        const tag = (im.url || '').trim()
+          ? '<span class="img-tag"><span class="icon">cloud_done</span>Live via Vercel</span>'
+          : hasLocal
+            ? '<span class="img-tag"><span class="icon">folder</span>Local file · upload downloaded SVG to ./assets/</span>'
+            : '<span class="img-tag"><span class="icon">image</span>No image yet</span>';
+        return `<div class="img-item" data-img-id="${esc(im.id)}">
+          <div class="img-item-top">
+            <label class="field field-icon"><span class="icon">link</span><span class="field-stack"><span class="field-label">Image ${i + 1} URL (https://)</span><input data-img-field="url" value="${esc(im.url || '')}" placeholder="https://raw.githubusercontent.com/..." spellcheck="false"></span></label>
+            <button type="button" class="btn btn-outlined ripple" data-img-pick title="Pick local file"><span class="icon">upload_file</span>File</button>
+            <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden data-img-file>
+          </div>
+          <div class="grid-3">
+            <label class="field field-select"><span class="field-label">Frame</span><select data-img-field="shape">${frameOpts(im.shape || 'hexagon')}</select></label>
+            <label class="field field-select"><span class="field-label">Border</span><select data-img-field="border">${borderOpts(im.border || 'ring')}</select></label>
+            <label class="field field-select"><span class="field-label">Size</span><select data-img-field="size">${sizeOpts(im.size || 'md')}</select></label>
+          </div>
+          <label class="field"><span class="field-label">Caption (optional)</span><input data-img-field="caption" value="${esc(im.caption || '')}" placeholder="My setup"></label>
+          <div class="img-item-actions">
+            ${tag}
+            <div class="inline-actions">
+              <button type="button" class="btn btn-text ripple" data-img-dl><span class="icon">download</span>Download SVG</button>
+              <button type="button" class="icon-btn ripple" data-img-del title="Remove image"><span class="icon">delete</span></button>
+            </div>
+          </div>
+        </div>`;
+      }).join('')
+      : '<p class="empty"><span class="icon">photo_library</span>No custom images added yet.</p>';
+    const addBtn = $('#imageAddBtn');
+    if (addBtn) addBtn.disabled = list.length >= 4;
+  }
+
+  function resizeFileToDataUri(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read file'));
+      reader.onload = () => {
+        if (file.type === 'image/gif' || file.size <= 350 * 1024) return resolve(String(reader.result));
+        const img = new Image();
+        img.onerror = () => resolve(String(reader.result));
+        img.onload = () => {
+          const max = 900;
+          const sc = Math.min(1, max / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL(file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.86));
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function bindImages() {
+    $('#imageAddBtn').addEventListener('click', () => {
+      if (state.images.list.length >= 4) return snackbar('You can add up to 4 images', 'block');
+      const defaults = ['hexagon', 'cookie', 'clover', 'banner'];
+      state.images.list.push({
+        id: 'im' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+        url: '', shape: defaults[state.images.list.length % defaults.length], border: 'ring', size: 'md', caption: '',
+      });
+      renderImages(); save(); renderOutput(true);
+    });
+    const host = $('#imageList');
+    const findItem = el => {
+      const card = el.closest('[data-img-id]');
+      if (!card) return null;
+      const idx = state.images.list.findIndex(x => x.id === card.dataset.imgId);
+      return idx >= 0 ? { card, idx, item: state.images.list[idx] } : null;
+    };
+    const updateField = e => {
+      const el = e.target;
+      if (!el.matches || !el.matches('[data-img-field]')) return;
+      const hit = findItem(el); if (!hit) return;
+      hit.item[el.dataset.imgField] = el.value;
+      save();
+      if (el.dataset.imgField === 'url') {
+        const tag = $('.img-tag', hit.card);
+        if (tag) tag.innerHTML = el.value.trim() ? '<span class="icon">cloud_done</span>Live via Vercel' : localImages[hit.item.id] ? '<span class="icon">folder</span>Local file · upload downloaded SVG to ./assets/' : '<span class="icon">image</span>No image yet';
+      }
+      renderOutput();
+    };
+    host.addEventListener('input', updateField);
+    host.addEventListener('change', async e => {
+      const el = e.target;
+      if (el.matches('[data-img-file]') && el.files && el.files[0]) {
+        const hit = findItem(el); if (!hit) return;
+        try {
+          localImages[hit.item.id] = await resizeFileToDataUri(el.files[0]);
+          hit.item.url = '';
+          renderImages(); save(); renderOutput(true);
+          snackbar('Image loaded — click Download SVG to save framed file', 'check_circle');
+        } catch (err) { snackbar(err.message, 'error'); }
+        return;
+      }
+      updateField(e);
+    });
+    host.addEventListener('click', async e => {
+      const pick = e.target.closest('[data-img-pick]');
+      if (pick) { const hit = findItem(pick); if (hit) $('[data-img-file]', hit.card).click(); return; }
+      const del = e.target.closest('[data-img-del]');
+      if (del) {
+        const hit = findItem(del); if (!hit) return;
+        delete localImages[hit.item.id];
+        state.images.list.splice(hit.idx, 1);
+        renderImages(); save(); renderOutput(true);
+        return;
+      }
+      const dl = e.target.closest('[data-img-dl]');
+      if (dl) {
+        const hit = findItem(dl); if (!hit) return;
+        const im = hit.item;
+        const filename = `image-${hit.idx + 1}.svg`;
+        const mode = effectivePreviewMode();
+        const opts = {
+          seed: state.style.seed, variant: state.style.variant, surface: state.style.surface,
+          mode, anim: state.style.animate !== false,
+          imgFrame: im.shape, border: im.border, size: im.size, caption: im.caption,
+        };
+        let svg;
+        if ((im.url || '').trim() && (location.protocol === 'http:' || location.protocol === 'https:')) {
+          try {
+            const r = await fetch(`/api/image?${toQs({
+              src: im.url.trim(), shape: im.shape, bd: im.border, sz: im.size, cap: im.caption,
+              seed: state.style.seed.replace('#', ''), mode, sf: state.style.surface,
+            })}`);
+            if (r.ok) svg = await r.text();
+          } catch { /* fallback */ }
+        }
+        if (!svg) svg = Widgets.renderImage(localImages[im.id] || '', opts);
+        const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+        const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: filename });
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        snackbar(`Saved ${filename}`, 'download_done');
+      }
+    });
   }
 
   /* ---------------- skills ---------------- */
@@ -721,10 +986,14 @@
     buildNav();
     applyTheme();
     syncInputs();
+    renderImages();
+    bindImages();
     renderSkills();
+    bindSkills();
     renderRepos();
     renderHero();
     renderOutput(true);
+    ensureLogos();
     tick(); setInterval(tick, 10000);
 
     $('#searchForm').addEventListener('submit', e => { e.preventDefault(); fetchUser($('#searchInput').value); });

@@ -6,9 +6,11 @@
  */
 
 const Widgets = require('../js/widgets.js');
-const { getUserData, getRepoData, validUser, validRepo } = require('./_github.js');
+const { getUserData, getRepoData, fetchExternalImageDataUri, validUser, validRepo } = require('./_github.js');
+const { getLogos } = require('./_icons.js');
 
 const CACHE_OK = 'public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400';
+const CACHE_IMAGE = 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800';
 const CACHE_STATIC = 'public, max-age=86400, s-maxage=604800';
 const CACHE_ERR = 'public, max-age=120, s-maxage=120';
 
@@ -46,14 +48,48 @@ module.exports = async function handler(req, res) {
     seed: q.seed,
     v: q.v || q.variant,
     mode: q.mode === 'light' ? 'light' : 'dark',
+    surface: cap(q.sf || q.surface, 16),
+    digits: cap(q.dg || q.digits, 12),
     anim: q.anim !== '0' && q.anim !== 'false',
     frame: q.frame === '1' || q.frame === 'true',
   };
 
   try {
     // Pure static / param-only widgets (no GitHub API call needed)
+    if (widget === 'icons') {
+      const ids = String(q.i || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 32);
+      const logos = ids.length ? await getLogos(ids) : {};
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', CACHE_STATIC);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.end(JSON.stringify({ logos }));
+      return;
+    }
+    if (widget === 'image') {
+      const src = (q.src || '').trim();
+      const imgOpts = {
+        ...theme,
+        imgFrame: cap(q.shape || q.imgFrame, 20),
+        border: cap(q.border || q.bd, 16),
+        caption: cap(q.caption || q.cap, 80),
+        size: cap(q.size || q.sz, 10),
+        fit: cap(q.fit, 10),
+      };
+      if (!src) return sendSvg(res, Widgets.renderImage('', imgOpts), 200, CACHE_ERR);
+      const dataUri = await fetchExternalImageDataUri(src);
+      return sendSvg(res, Widgets.renderImage(dataUri, imgOpts), 200, CACHE_IMAGE);
+    }
     if (widget === 'stack') {
-      return sendSvg(res, Widgets.renderStack({ ...theme, title: cap(q.title, 48), skills: cap(q.skills, 400) }), 200, CACHE_STATIC);
+      const skillStr = cap(q.skills, 400) || '';
+      const ids = skillStr.split(',').map(s => s.trim()).filter(Boolean);
+      const logos = ids.length ? await getLogos(ids) : {};
+      return sendSvg(res, Widgets.renderStack({
+        ...theme, title: cap(q.title, 48), skills: skillStr,
+        stackStyle: cap(q.st || q.stackStyle, 12),
+        stackShape: cap(q.sh || q.stackShape, 16),
+        logos,
+      }), 200, CACHE_STATIC);
     }
     if (widget === 'social') {
       return sendSvg(res, Widgets.renderSocial({
@@ -66,11 +102,12 @@ module.exports = async function handler(req, res) {
       }), 200, CACHE_STATIC);
     }
     if (widget === 'footer') {
-      return sendSvg(res, Widgets.renderFooter({ ...theme, text: cap(q.text, 120) }), 200, CACHE_STATIC);
+      return sendSvg(res, Widgets.renderFooter({ ...theme, text: cap(q.text, 120), wave: q.wave !== '0' }), 200, CACHE_STATIC);
     }
     if (widget === 'about' && !q.u) {
       return sendSvg(res, Widgets.renderAbout({ login: '' }, {
         ...theme, w: cap(q.width || q.cw, 6), aboutTitle: cap(q.title, 48), about: cap(q.about, 600),
+        bullet: cap(q.bl || q.bullet, 12),
       }), 200, CACHE_STATIC);
     }
     if (widget === 'quote' && !q.u) {
@@ -145,7 +182,7 @@ module.exports = async function handler(req, res) {
     }
 
     // Widgets that require a GitHub username
-    const USER_WIDGETS = new Set(['bento', 'hero', 'stats', 'langs', 'streak', 'quote', 'about', 'repo']);
+    const USER_WIDGETS = new Set(['bento', 'hero', 'stats', 'langs', 'streak', 'graph', 'quote', 'about', 'repo']);
     if (!USER_WIDGETS.has(widget)) {
       return sendSvg(res, Widgets.renderError(`Unknown widget "${cap(widget, 24)}".`, theme), 404, CACHE_ERR);
     }
@@ -165,8 +202,23 @@ module.exports = async function handler(req, res) {
     }
 
     const hide = String(q.hide || '').toLowerCase();
-    const includeAvatar = (widget === 'hero') || (widget === 'bento' && !hide.split(',').includes('hero'));
+    const hideSet = new Set(hide.split(',').filter(Boolean));
+    const includeAvatar = (widget === 'hero')
+      || (widget === 'bento' && !hideSet.has('hero') && (q.hs || q.heroStyle) !== 'fetch');
     const data = await getUserData(u, { includeAvatar });
+
+    // Fetch monochrome logos for languages (liquid/rings) and fetch-style hero
+    const logoIds = [];
+    const langsStyle = cap(q.ls || q.langsStyle, 12) || 'liquid';
+    const heroStyle = cap(q.hs || q.heroStyle, 12) || 'card';
+    if ((widget === 'langs' || (widget === 'bento' && !hideSet.has('langs'))) && (langsStyle === 'liquid' || langsStyle === 'rings')) {
+      (data.languages || []).slice(0, 5).forEach(l => logoIds.push(Widgets.langToId(l.name)));
+    }
+    if ((widget === 'hero' || (widget === 'bento' && !hideSet.has('hero'))) && heroStyle === 'fetch') {
+      if (q.os) logoIds.push(cap(q.os, 24));
+      if (data.languages && data.languages[0]) logoIds.push(Widgets.langToId(data.languages[0].name));
+    }
+    const logos = logoIds.length ? await getLogos(logoIds) : {};
 
     const opts = {
       ...theme,
@@ -177,8 +229,17 @@ module.exports = async function handler(req, res) {
       quote: cap(q.quote, 220),
       about: cap(q.about, 600),
       aboutTitle: cap(q.aboutTitle || q.title, 48),
+      statsTitle: cap(q.statsTitle || q.stTitle, 48),
       hide: cap(q.hide, 80),
       w: cap(q.width || q.cw, 6),
+      avatarShape: cap(q.av || q.avatarShape, 16),
+      rankShape: cap(q.rk || q.rankShape, 16),
+      heroStyle,
+      statsStyle: cap(q.ss || q.statsStyle, 12),
+      langsStyle,
+      bullet: cap(q.bl || q.bullet, 12),
+      skills: cap(q.os || q.skills, 64),
+      logos,
     };
 
     switch (widget) {
@@ -187,6 +248,7 @@ module.exports = async function handler(req, res) {
       case 'stats': return sendSvg(res, Widgets.renderStats(data, opts));
       case 'langs': return sendSvg(res, Widgets.renderLangs(data, opts));
       case 'streak': return sendSvg(res, Widgets.renderStreak(data, opts));
+      case 'graph': return sendSvg(res, Widgets.renderStreak(data, { ...opts, showStreak: false, showGraph: true }));
       case 'quote': return sendSvg(res, Widgets.renderQuote(data, opts));
       case 'about': return sendSvg(res, Widgets.renderAbout(data, opts));
       default:

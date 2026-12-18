@@ -149,69 +149,120 @@
     return lchToHex(52, Math.max(chroma, 36), hue);
   }
 
-  /** Rich tinted palette tuned for Pixel / M3 Expressive SVG widgets. */
-  function widgetPalette(seedHex, variant = 'expressive', dark = true) {
+  /** Return '#111114' or '#ffffff' with stronger contrast against a hex color. */
+  function contrastOn(hex) {
+    const [r, g, b] = hexToRgb(hex).map(v => toLinear(v / 255));
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return lum > 0.34 ? '#111114' : '#ffffff';
+  }
+
+  /** Rich tinted palette tuned for Pixel / M3 Expressive SVG widgets.
+      surface: 'caelestia' (seamless matte) | 'tinted' (rich Pixel) | 'duo' (2-tone high contrast) */
+  function widgetPalette(seedHex, variant = 'expressive', dark = true, surface = 'caelestia') {
     const base = scheme(seedHex, variant, dark);
     const [, c, h] = hexToLch(seedHex);
     const mono = variant === 'monochrome';
     const v = (VARIANTS[variant] || VARIANTS.expressive)(h, c);
-    // Keep card surfaces visibly tinted in the seed's hue family (like Pixel/caelestia widgets)
     const cardHue = mono ? 0 : (variant === 'expressive' ? normHue(h) : normHue(v.n[0]));
-    const tintC = mono ? 0 : variant === 'vibrant' ? 14 : variant === 'expressive' ? 12 : variant === 'fidelity' ? clamp(c * 0.28, 7, 14) : 10;
     const isVib = variant === 'vibrant' || variant === 'expressive';
+    const isCael = surface === 'caelestia';
+    const isDuo = surface === 'duo';
+
+    const tintC = mono ? 0 : isDuo ? clamp(c * 0.28, 8, 18)
+      : isCael ? (isVib ? 6 : 4)
+      : variant === 'vibrant' ? 14 : variant === 'expressive' ? 12 : variant === 'fidelity' ? clamp(c * 0.28, 7, 14) : 10;
     const surf = palette(cardHue, tintC);
     const surfWarm = palette(cardHue + 8, mono ? 0 : tintC + 2);
+
+    if (isDuo) {
+      // High-contrast 2-tone Nothing / monochrome-warm look (seed drives subtle warmth)
+      const warm = palette(cardHue, mono ? 0 : clamp(c * 0.35, 10, 22));
+      const acc = palette(cardHue, mono ? 0 : clamp(c * 0.52, 18, 30));
+      if (dark) {
+        return {
+          ...base, dark: true, surface,
+          frame: warm(92), frameInk: warm(10),
+          card: warm(10), cardAlt: warm(17), cardTint: warm(22), well: warm(26),
+          ink: warm(95), muted: warm(72), line: warm(30),
+          a1: acc(70), onA1: warm(10),
+          a2: warm(84), onA2: warm(10),
+          a3: acc(58), onA3: warm(96),
+          a4: warm(78), onA4: warm(10),
+          a5: acc(74), onA5: warm(10),
+          c1: warm(22), onC1: warm(94),
+          c2: warm(26), onC2: warm(92),
+          c3: acc(30), onC3: warm(95),
+          c4: warm(20), onC4: warm(94),
+        };
+      }
+      return {
+        ...base, dark: false, surface,
+        frame: warm(12), frameInk: warm(95),
+        card: warm(94), cardAlt: warm(86), cardTint: warm(82), well: warm(78),
+        ink: warm(10), muted: warm(34), line: warm(72),
+        a1: warm(12), onA1: warm(95),
+        a2: acc(62), onA2: warm(10),
+        a3: warm(24), onA3: warm(95),
+        a4: acc(52), onA4: warm(96),
+        a5: acc(68), onA5: warm(10),
+        c1: warm(84), onC1: warm(10),
+        c2: acc(76), onC2: warm(10),
+        c3: warm(80), onC3: warm(10),
+        c4: acc(82), onC4: warm(10),
+      };
+    }
+
     const p = palette(v.p[0], mono ? 0 : clamp(v.p[1], isVib ? 34 : 24, isVib ? 46 : 34));
     const s = palette(v.s[0], mono ? 0 : clamp(v.s[1], 18, isVib ? 30 : 24));
     const t = palette(v.t[0], mono ? 0 : clamp(v.t[1], isVib ? 30 : 24, isVib ? 42 : 34));
-    const pop = palette(h + 150, mono ? 0 : isVib ? 50 : 40); // playful pastel pop (e.g. coral-pink on teal)
-    const softPop = palette(h + 68, mono ? 0 : isVib ? 32 : 26); // gentle lavender/olive accent
+    const pop = palette(h + 150, mono ? 0 : isVib ? 48 : 38);
+    const softPop = palette(h + 68, mono ? 0 : isVib ? 30 : 24);
 
     if (dark) {
       return {
         ...base,
-        dark: true,
-        frame: surfWarm(40),
-        frameInk: surf(96),
-        card: surf(15),
-        cardAlt: surf(20),
-        cardTint: surfWarm(24),
-        well: surf(9),
+        dark: true, surface,
+        frame: isCael ? surf(6) : surfWarm(40),
+        frameInk: surf(94),
+        card: isCael ? surf(12) : surf(15),
+        cardAlt: isCael ? surf(17) : surf(20),
+        cardTint: isCael ? surf(21) : surfWarm(24),
+        well: isCael ? surf(7) : surf(9),
         ink: surf(94),
-        muted: surf(72),
-        line: surf(32),
-        a1: p(83), onA1: p(18),
-        a2: s(79), onA2: s(18),
-        a3: t(80), onA3: t(18),
-        a4: pop(73), onA4: pop(16),
-        a5: softPop(80), onA5: softPop(18),
-        c1: p(28), onC1: p(92),
-        c2: s(28), onC2: s(92),
-        c3: t(28), onC3: t(92),
-        c4: pop(28), onC4: pop(92),
+        muted: surf(68),
+        line: isCael ? surf(24) : surf(32),
+        a1: p(83), onA1: p(16),
+        a2: s(79), onA2: s(16),
+        a3: t(80), onA3: t(16),
+        a4: pop(73), onA4: pop(15),
+        a5: softPop(80), onA5: softPop(16),
+        c1: p(25), onC1: p(92),
+        c2: s(25), onC2: s(92),
+        c3: t(25), onC3: t(92),
+        c4: pop(25), onC4: pop(92),
       };
     }
     const popSoft = palette(h + 150, mono ? 0 : 20);
     return {
       ...base,
-      dark: false,
-      frame: surfWarm(80),
+      dark: false, surface,
+      frame: isCael ? surf(90) : surfWarm(80),
       frameInk: surf(14),
-      card: surf(94),
-      cardAlt: surf(89),
-      cardTint: surfWarm(86),
-      well: surf(83),
+      card: isCael ? surf(97) : surf(94),
+      cardAlt: isCael ? surf(93) : surf(89),
+      cardTint: isCael ? surf(89) : surfWarm(86),
+      well: isCael ? surf(87) : surf(83),
       ink: surf(14),
-      muted: surf(36),
-      line: surf(76),
+      muted: surf(38),
+      line: isCael ? surf(82) : surf(76),
       a1: p(42), onA1: p(99),
       a2: s(44), onA2: s(99),
-      a3: t(44), onA3: t(99),
+      a3: t(44), onA3: s(99),
       a4: pop(44), onA4: pop(99),
       a5: softPop(46), onA5: softPop(99),
-      c1: p(86), onC1: p(18),
-      c2: s(86), onC2: s(18),
-      c3: t(86), onC3: t(18),
+      c1: p(88), onC1: p(18),
+      c2: s(88), onC2: s(18),
+      c3: t(88), onC3: t(18),
       c4: popSoft(88), onC4: popSoft(20),
     };
   }
@@ -222,7 +273,7 @@
     return `conic-gradient(from -90deg, ${s.primary} 0 180deg, ${s.tertiary} 180deg 270deg, ${s.secondary} 270deg)`;
   }
 
-  const api = { scheme, widgetPalette, seedFromImage, swatchGradient, hexToLch, lchToHex, ROLES, VARIANTS };
+  const api = { scheme, widgetPalette, contrastOn, seedFromImage, swatchGradient, hexToLch, lchToHex, ROLES, VARIANTS };
   global.M3 = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

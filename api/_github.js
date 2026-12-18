@@ -6,11 +6,15 @@
  * and byte-weighted languages), otherwise falls back gracefully to public REST.
  */
 
+const dns = require('node:dns').promises;
+const net = require('node:net');
+
 const CACHE = new Map();
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const CACHE_MAX = 120;
 const FETCH_TIMEOUT_MS = 7000;
 const AVATAR_MAX_BYTES = 160 * 1024;
+const EXT_IMAGE_MAX_BYTES = 1500 * 1024;
 const ALLOWED_AVATAR_HOSTS = new Set([
   'avatars.githubusercontent.com',
   'avatars0.githubusercontent.com',
@@ -349,4 +353,80 @@ async function getRepoData(username, repoName) {
   return out;
 }
 
-module.exports = { getUserData, getRepoData, validUser, validRepo, computeStreaks };
+function isPrivateIp(ip) {
+  const fam = net.isIP(ip);
+  if (fam === 4) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127)
+      || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31)
+      || (a === 192 && b === 168) || a >= 224;
+  }
+  if (fam === 6) {
+    const low = ip.toLowerCase();
+    if (low === '::' || low === '::1' || low.startsWith('fc') || low.startsWith('fd') || low.startsWith('fe80') || low.startsWith('ff')) return true;
+    const mapped = low.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mapped) return isPrivateIp(mapped[1]);
+    return false;
+  }
+  return true;
+}
+
+async function assertPublicHttpsUrl(rawUrl) {
+  let u;
+  try { u = new URL(rawUrl); } catch { throw Object.assign(new Error('Invalid image URL.'), { status: 400 }); }
+  if (u.protocol !== 'https:') throw Object.assign(new Error('Only https:// image URLs are allowed.'), { status: 400 });
+  if (u.username || u.password) throw Object.assign(new Error('Image URL must not include credentials.'), { status: 400 });
+  const host = u.hostname.toLowerCase();
+  if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
+    throw Object.assign(new Error('Blocked image host.'), { status: 400 });
+  }
+  if (net.isIP(host)) {
+    if (isPrivateIp(host)) throw Object.assign(new Error('Blocked private IP address.'), { status: 400 });
+    return u.toString();
+  }
+  let addrs;
+  try { addrs = await dns.lookup(host, { all: true }); }
+  catch { throw Object.assign(new Error('Could not resolve image host.'), { status: 400 }); }
+  if (!addrs.length || addrs.some(a => isPrivateIp(a.address))) {
+    throw Object.assign(new Error('Blocked private image address.'), { status: 400 });
+  }
+  return u.toString();
+}
+
+/** SSRF-safe fetch of any public HTTPS image -> data URI (for /api/image frames). */
+async function fetchExternalImageDataUri(rawUrl) {
+  const clean = await assertPublicHttpsUrl(rawUrl);
+  const key = 'img:' + clean;
+  const cached = cacheGet(key);
+  if (cached !== null) return cached;
+
+  let cur = clean;
+  let res;
+  for (let hop = 0; hop < 3; hop++) {
+    res = await timedFetch(cur, {
+      redirect: 'manual',
+      headers: { 'User-Agent': 'readme-you-svg/2.0', Accept: 'image/png,image/jpeg,image/webp,image/gif,*/*;q=0.5' },
+    }, 6000);
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get('location');
+      if (!loc) throw Object.assign(new Error('Invalid redirect.'), { status: 400 });
+      cur = await assertPublicHttpsUrl(new URL(loc, cur).toString());
+      continue;
+    }
+    break;
+  }
+  if (!res || !res.ok) throw Object.assign(new Error(`Image fetch failed (${res ? res.status : 'timeout'}).`), { status: 400 });
+  const ct = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!/^image\/(png|jpeg|jpg|webp|gif)$/.test(ct)) {
+    throw Object.assign(new Error('URL must return a PNG, JPEG, WebP, or GIF image.'), { status: 400 });
+  }
+  const declared = Number(res.headers.get('content-length') || 0);
+  if (declared > EXT_IMAGE_MAX_BYTES) throw Object.assign(new Error('Image is too large (max 1.5 MB).'), { status: 400 });
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (!buf.length || buf.length > EXT_IMAGE_MAX_BYTES) throw Object.assign(new Error('Image is too large (max 1.5 MB).'), { status: 400 });
+  const uri = `data:${ct};base64,${buf.toString('base64')}`;
+  if (buf.length <= 400 * 1024) cacheSet(key, uri, 60 * 60 * 1000);
+  return uri;
+}
+
+module.exports = { getUserData, getRepoData, fetchExternalImageDataUri, validUser, validRepo, computeStreaks };

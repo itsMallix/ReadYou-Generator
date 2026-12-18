@@ -21,7 +21,7 @@
     ['docker', 'Docker'], ['kubernetes', 'Kubernetes'], ['nginx', 'Nginx'], ['aws', 'AWS'], ['gcp', 'Google Cloud'],
     ['azure', 'Azure'], ['cloudflare', 'Cloudflare'], ['vercel', 'Vercel'], ['netlify', 'Netlify'], ['terraform', 'Terraform'],
     ['ansible', 'Ansible'], ['githubactions', 'GitHub Actions'], ['git', 'Git'], ['github', 'GitHub'], ['gitlab', 'GitLab'],
-    ['linux', 'Linux'], ['arch', 'Arch Linux'], ['ubuntu', 'Ubuntu'], ['debian', 'Debian'], ['nix', 'Nix'],
+    ['linux', 'Linux'], ['arch', 'Arch Linux'], ['hyprland', 'Hyprland'], ['ubuntu', 'Ubuntu'], ['debian', 'Debian'], ['nix', 'Nix'],
     ['kali', 'Kali'], ['redhat', 'Red Hat'], ['windows', 'Windows'], ['apple', 'Apple'], ['raspberrypi', 'Raspberry Pi'],
     ['arduino', 'Arduino'], ['neovim', 'Neovim'], ['vim', 'Vim'], ['vscode', 'VS Code'], ['idea', 'IntelliJ'],
     ['emacs', 'Emacs'], ['figma', 'Figma'], ['blender', 'Blender'], ['ps', 'Photoshop'], ['ai', 'Illustrator'],
@@ -60,8 +60,45 @@
     { key: 'saweria', label: 'Saweria', icon: 'volunteer_activism', logo: '', color: 'FAAE2B', url: 'https://saweria.co/{v}', ph: 'username' },
   ];
 
-  // Seed presets (Pixel-style teal, sage, terracotta first, then classic wallpaper picks)
-  const SWATCHES = ['#36B5C5', '#5B9A59', '#D97757', '#7C5CBF', '#4A6BD6', '#C0A000', '#D64545', '#C2185B', '#8E5A9B', '#5D7C8A'];
+  // Seed presets (Teal, Sage, Terracotta, Warm Sand/Duo first, then classic picks)
+  const SWATCHES = ['#36B5C5', '#5B9A59', '#D97757', '#C4A478', '#7C5CBF', '#4A6BD6', '#C0A000', '#D64545', '#C2185B', '#5D7C8A'];
+
+  // Official Simple Icons slugs for skill IDs (used to fetch monochrome logos)
+  const SIMPLE_SLUG = {
+    js: 'javascript', ts: 'typescript', py: 'python', java: 'openjdk', kotlin: 'kotlin',
+    c: 'c', cpp: 'cplusplus', cs: 'csharp', go: 'go', rust: 'rust', php: 'php', ruby: 'ruby',
+    dart: 'dart', swift: 'swift', lua: 'lua', bash: 'gnubash', zig: 'zig', haskell: 'haskell',
+    elixir: 'elixir', scala: 'scala', r: 'r', perl: 'perl', clojure: 'clojure', ocaml: 'ocaml',
+    nim: 'nim', crystal: 'crystal', v: 'v', vala: 'vala', solidity: 'solidity', powershell: 'powershell',
+    html: 'html5', css: 'css', sass: 'sass', tailwind: 'tailwindcss', bootstrap: 'bootstrap',
+    materialui: 'mui', react: 'react', nextjs: 'nextdotjs', vue: 'vuedotjs', nuxtjs: 'nuxt',
+    svelte: 'svelte', angular: 'angular', astro: 'astro', solidjs: 'solid', htmx: 'htmx',
+    threejs: 'threedotjs', nodejs: 'nodedotjs', deno: 'deno', bun: 'bun', express: 'express',
+    nestjs: 'nestjs', django: 'django', flask: 'flask', fastapi: 'fastapi', laravel: 'laravel',
+    rails: 'rubyonrails', spring: 'spring', dotnet: 'dotnet', flutter: 'flutter', androidstudio: 'androidstudio',
+    electron: 'electron', tauri: 'tauri', qt: 'qt', gtk: 'gtk', graphql: 'graphql',
+    prisma: 'prisma', mongodb: 'mongodb', mysql: 'mysql', postgres: 'postgresql', redis: 'redis',
+    sqlite: 'sqlite', supabase: 'supabase', firebase: 'firebase', appwrite: 'appwrite',
+    docker: 'docker', kubernetes: 'kubernetes', nginx: 'nginx', aws: 'amazonaws', gcp: 'googlecloud',
+    azure: 'microsoftazure', cloudflare: 'cloudflare', vercel: 'vercel', netlify: 'netlify', terraform: 'terraform',
+    ansible: 'ansible', githubactions: 'githubactions', git: 'git', github: 'github', gitlab: 'gitlab',
+    linux: 'linux', arch: 'archlinux', ubuntu: 'ubuntu', debian: 'debian', nix: 'nixos',
+    kali: 'kalilinux', redhat: 'redhat', windows: 'windows', apple: 'apple', raspberrypi: 'raspberrypi',
+    arduino: 'arduino', neovim: 'neovim', vim: 'vim', vscode: 'visualstudiocode', idea: 'intellijidea',
+    emacs: 'gnuemacs', figma: 'figma', blender: 'blender', ps: 'adobephotoshop', ai: 'adobeillustrator',
+    unity: 'unity', godot: 'godotengine', unreal: 'unrealengine', tensorflow: 'tensorflow', pytorch: 'pytorch',
+    sklearn: 'scikitlearn', opencv: 'opencv', vite: 'vite', webpack: 'webpack', jest: 'jest',
+    vitest: 'vitest', npm: 'npm', pnpm: 'pnpm', yarn: 'yarn', postman: 'postman', latex: 'latex',
+    md: 'markdown', obsidian: 'obsidian', notion: 'notion', discord: 'discord', wasm: 'webassembly',
+    hyprland: 'hyprland',
+  };
+
+  // M3 Expressive shape list shared between SVG renderer and UI pickers
+  const SHAPES_META = [
+    ['cookie', 'Cookie'], ['hexagon', 'Hexagon'], ['clover', 'Clover'], ['flower', 'Flower'],
+    ['burst', 'Sunburst'], ['pentagon', 'Pentagon'], ['octagon', 'Octagon'], ['squircle', 'Squircle'],
+    ['circle', 'Circle'], ['arch', 'Arch'], ['gem', 'Gem'], ['pill', 'Pill'],
+  ];
 
   const BANNERS = ['waving', 'wave', 'egg', 'shark', 'slice', 'rect', 'soft', 'rounded', 'cylinder', 'venom'];
 
@@ -75,7 +112,7 @@
     gruvbox: { label: 'Gruvbox', grs: 'gruvbox', streak: 'gruvbox', graph: 'gruvbox', trophy: 'gruvbox' },
   };
 
-  const api = { SKILLS, LANG_MAP, SOCIALS, SWATCHES, BANNERS, CARD_THEMES };
+  const api = { SKILLS, LANG_MAP, SIMPLE_SLUG, SHAPES_META, SOCIALS, SWATCHES, BANNERS, CARD_THEMES };
   global.RY_DATA = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

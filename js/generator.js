@@ -9,7 +9,8 @@
   const DEFAULT_GRS = 'https://github-readme-stats.vercel.app';
   const PLACEHOLDER_API = 'https://your-readme-you.vercel.app';
   const VARIANT_SHORT = { tonalSpot: 'ts', vibrant: 'vb', expressive: 'ex', fidelity: 'fd', monochrome: 'mo' };
-  const SHAPES = ['cookie', 'squircle', 'octagon', 'clover', 'arch', 'pill'];
+  const SHAPES = ['cookie', 'hexagon', 'clover', 'flower', 'pentagon', 'octagon', 'squircle', 'arch', 'gem', 'pill'];
+  const OS_IDS = ['arch', 'hyprland', 'nix', 'linux', 'ubuntu', 'debian', 'kali', 'apple', 'windows'];
 
   const hx = c => String(c || '').replace('#', '').toLowerCase();
   const enc = encodeURIComponent;
@@ -19,6 +20,7 @@
     .filter(([, v]) => v !== undefined && v !== null && v !== '')
     .map(([k, v]) => `${k}=${enc(v)}`).join('&');
   const badgeText = s => enc(String(s).replace(/-/g, '--').replace(/_/g, '__'));
+  const stripLeadEmoji = s => String(s || '').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\u2600-\u27BF\s]+/u, '').trim();
 
   function socialUrl(meta, raw) {
     const v = raw.trim();
@@ -41,7 +43,7 @@
   }
 
   /** Build the list of widget specs for Pixel SVG mode (used for both Markdown & live preview). */
-  function pixelSpecs(s) {
+  function pixelSpecs(s, P) {
     const u = (s.username || '').trim() || 'octocat';
     const profile = (s.cache && s.cache.profile) || {};
     const name = (s.name || '').trim();
@@ -49,9 +51,20 @@
     const ctx = { name: name || profile.name || u, username: u, location: profile.location || '', company: (profile.company || '').replace(/^@/, '') };
     const seed = hx(s.style.seed);
     const v = VARIANT_SHORT[s.style.variant] || 'ts';
+    const sf = s.style.surface && s.style.surface !== 'caelestia' ? s.style.surface : undefined;
+    const dg = s.style.digits && s.style.digits !== 'round' ? s.style.digits : undefined;
     const anim = s.style.animate === false ? '0' : undefined;
     const frame = s.style.frame ? '1' : undefined;
-    const baseParams = { seed, v, anim };
+    const baseParams = { seed, v, sf, dg, anim };
+
+    // Optional widget shape/style overrides (omit defaults to keep URLs short)
+    const av = s.header.avatarShape && s.header.avatarShape !== 'hexagon' ? s.header.avatarShape : undefined;
+    const rk = s.header.rankShape && s.header.rankShape !== 'cookie' ? s.header.rankShape : undefined;
+    const hs = s.header.heroStyle && s.header.heroStyle !== 'card' ? s.header.heroStyle : undefined;
+    const ss = s.stats.style && s.stats.style !== 'bento' ? s.stats.style : undefined;
+    const ls = s.stats.langsStyle && s.stats.langsStyle !== 'liquid' ? s.stats.langsStyle : undefined;
+    const bl = s.about.bullet && s.about.bullet !== 'icons' ? s.about.bullet : undefined;
+    const os = hs === 'fetch' ? OS_IDS.find(id => (s.skills.list || []).includes(id)) : undefined;
 
     // Only pass name/bio overrides when they differ from GitHub's fetched profile so widgets stay dynamic
     const nameParam = (name && name !== (profile.name || profile.login || '')) ? name : undefined;
@@ -59,30 +72,37 @@
     const quoteText = tpl((s.header.quote || '').trim(), ctx);
     const aboutItems = String(s.about.text || '').split('\n').map(l => l.trim().replace(/^[-*]\s+/, '')).filter(Boolean).map(l => tpl(l, ctx)).slice(0, 5);
     const aboutParam = aboutItems.length ? aboutItems.join('|') : undefined;
-    const aboutTitle = (s.about.title || '').replace(/^[\p{Extended_Pictographic}\s]+/u, '').trim() || 'About';
-    const showQuote = s.header.enabled && s.header.quoteEnabled !== false;
-    const showStats = s.stats.enabled && s.stats.card;
-    const showLangs = s.stats.enabled && s.stats.langs;
-    const showStreak = s.stats.enabled && (s.stats.streak || s.stats.graph);
-    const showAbout = s.about.enabled && aboutItems.length > 0;
+    const aboutTitle = stripLeadEmoji(s.about.title) || 'About';
+    const statsTitleRaw = stripLeadEmoji(s.stats.title) || 'GitHub stats';
+    const statsTitle = statsTitleRaw.toLowerCase() !== 'github stats' ? statsTitleRaw : undefined;
+
+    const showHero = Boolean(s.header.enabled);
+    const showQuote = showHero && s.header.quoteEnabled !== false;
+    const showStats = Boolean(s.stats.enabled && s.stats.card);
+    const showLangs = Boolean(s.stats.enabled && s.stats.langs);
+    const showStreak = Boolean(s.stats.enabled && s.stats.streak);
+    const showGraph = Boolean(s.stats.enabled && s.stats.graph);
+    const showAbout = Boolean(s.about.enabled && aboutItems.length > 0);
     const rows = [];
 
     if (s.style.layout !== 'modular') {
       const hide = [];
-      if (!s.header.enabled) hide.push('hero');
+      if (!showHero) hide.push('hero');
       if (!showStats) hide.push('stats');
       if (!showLangs) hide.push('langs');
       if (!showStreak) hide.push('streak');
+      if (!showGraph) hide.push('graph');
       if (!showQuote) hide.push('quote');
       if (!showAbout) hide.push('about');
-      if (hide.length < 6) {
+      if (hide.length < 7) {
         rows.push({
           kind: 'single',
           item: {
             widget: 'bento', alt: `${ctx.name}'s Material You GitHub bento`, width: '100%',
             params: {
-              ...baseParams, u, frame,
+              ...baseParams, u, frame, av, rk, hs, ss, ls, bl, os,
               name: nameParam, bio: bioParam,
+              statsTitle: showStats ? statsTitle : undefined,
               quote: showQuote && quoteText ? quoteText : undefined,
               about: showAbout ? aboutParam : undefined,
               aboutTitle: showAbout && aboutTitle !== 'About' ? aboutTitle : undefined,
@@ -92,34 +112,66 @@
         });
       }
     } else {
-      if (s.header.enabled) {
+      if (showHero) {
         rows.push({
           kind: 'single',
-          item: { widget: 'hero', alt: `${ctx.name} header`, width: '100%', params: { ...baseParams, u, name: nameParam, bio: bioParam } },
+          item: { widget: 'hero', alt: `${ctx.name} header`, width: '100%', params: { ...baseParams, u, av, hs, os, name: nameParam, bio: bioParam } },
         });
       }
       const statPair = [];
-      if (showLangs) statPair.push({ widget: 'langs', alt: 'Top languages', width: showStats ? '49%' : '100%', params: { ...baseParams, u } });
-      if (showStats) statPair.push({ widget: 'stats', alt: 'GitHub stats', width: showLangs ? '49%' : '100%', params: { ...baseParams, u } });
+      if (showLangs) statPair.push({ widget: 'langs', alt: 'Top languages', width: showStats ? '49%' : '100%', params: { ...baseParams, u, ls, cw: showStats ? undefined : 840 } });
+      if (showStats) statPair.push({ widget: 'stats', alt: statsTitleRaw, width: showLangs ? '49%' : '100%', params: { ...baseParams, u, ss, statsTitle, cw: showLangs ? undefined : 840 } });
       if (statPair.length) rows.push({ kind: 'row', items: statPair });
 
-      if (showStreak) {
-        rows.push({
-          kind: 'single',
-          item: { widget: 'streak', alt: 'Activity and streak', width: '100%', params: { ...baseParams, u } },
-        });
+      if (showStreak && showGraph) {
+        rows.push({ kind: 'single', item: { widget: 'streak', alt: 'Activity and streak', width: '100%', params: { ...baseParams, u } } });
+      } else if (showStreak) {
+        rows.push({ kind: 'single', item: { widget: 'streak', alt: 'GitHub streak', width: '100%', params: { ...baseParams, u, hide: 'graph' } } });
+      } else if (showGraph) {
+        rows.push({ kind: 'single', item: { widget: 'graph', alt: 'Contribution graph', width: '100%', params: { ...baseParams, u } } });
       }
+
       const textPair = [];
       if (showQuote) textPair.push({ widget: 'quote', alt: 'Quote', width: showAbout ? '49%' : '100%', params: { ...baseParams, u, quote: quoteText || undefined, cw: showAbout ? undefined : 840 } });
-      if (showAbout) textPair.push({ widget: 'about', alt: aboutTitle, width: showQuote ? '49%' : '100%', params: { ...baseParams, u, title: aboutTitle, about: aboutParam, cw: showQuote ? undefined : 840 } });
+      if (showAbout) textPair.push({ widget: 'about', alt: aboutTitle, width: showQuote ? '49%' : '100%', params: { ...baseParams, u, title: aboutTitle, about: aboutParam, bl, cw: showQuote ? undefined : 840 } });
       if (textPair.length) rows.push({ kind: 'row', items: textPair });
     }
 
+    // Framed custom images / gallery
+    if (s.images && s.images.enabled && Array.isArray(s.images.list) && s.images.list.length) {
+      const imgItems = s.images.list.map((im, i) => {
+        const isBanner = im.shape === 'banner';
+        const wAttr = isBanner
+          ? (im.size === 'full' ? '100%' : im.size === 'wide' ? '74%' : im.size === 'md' ? '49%' : '38%')
+          : (im.size === 'full' ? '460' : im.size === 'wide' ? '380' : im.size === 'sm' ? '200' : '280');
+        return {
+          widget: 'image',
+          alt: (im.caption || '').trim() || `Framed image ${i + 1}`,
+          width: wAttr,
+          localId: im.id,
+          localFile: `image-${i + 1}.svg`,
+          isLocalOnly: !((im.url || '').trim()),
+          params: {
+            seed, v, sf, anim,
+            src: (im.url || '').trim() || undefined,
+            shape: im.shape && im.shape !== 'hexagon' ? im.shape : undefined,
+            bd: im.border && im.border !== 'ring' ? im.border : undefined,
+            sz: im.size && im.size !== 'md' ? im.size : undefined,
+            cap: (im.caption || '').trim() || undefined,
+            fit: im.fit === 'contain' ? 'contain' : undefined,
+          },
+        };
+      });
+      if (imgItems.length) rows.push({ kind: 'images', items: imgItems });
+    }
+
     if (s.skills.enabled && s.skills.list.length) {
-      const stackTitle = (s.skills.title || '').replace(/^[\p{Extended_Pictographic}\s]+/u, '').trim() || 'Tech stack';
+      const stackTitle = stripLeadEmoji(s.skills.title) || 'Tech stack';
+      const st = s.skills.style && s.skills.style !== 'pills' ? s.skills.style : undefined;
+      const sh = st && st !== 'pills' && s.skills.shape && s.skills.shape !== 'mix' ? s.skills.shape : undefined;
       rows.push({
         kind: 'single',
-        item: { widget: 'stack', alt: stackTitle, width: '100%', params: { ...baseParams, title: stackTitle, skills: s.skills.list.join(',') } },
+        item: { widget: 'stack', alt: stackTitle, width: '100%', params: { seed, v, sf, anim, title: stackTitle, skills: s.skills.list.join(','), st, sh } },
       });
     }
 
@@ -128,7 +180,7 @@
         kind: 'repos',
         items: s.repos.list.map(r => ({
           widget: 'repo', alt: r, href: `https://github.com/${u}/${r}`, width: '49%',
-          params: { ...baseParams, u, repo: r },
+          params: { seed, v, sf, anim, u, repo: r },
         })),
       });
     }
@@ -141,7 +193,7 @@
           items: active.map((m, i) => ({
             widget: 'social', alt: m.label, href: socialUrl(m, s.socials.links[m.key]),
             params: {
-              ...baseParams, type: m.key,
+              seed, v, sf, anim, type: m.key,
               shape: SHAPES[i % SHAPES.length],
               cm: s.socials.colorMode !== 'material' ? s.socials.colorMode : undefined,
               compact: s.socials.compact ? '1' : undefined,
@@ -156,7 +208,17 @@
       if (s.extras.footerWave || ft) {
         rows.push({
           kind: 'single',
-          item: { widget: 'footer', alt: ft || 'Footer', width: '100%', params: { ...baseParams, text: ft || 'Thanks for stopping by' } },
+          item: {
+            widget: 'footer', alt: ft || 'Footer', width: '100%',
+            params: { seed, v, sf, anim, text: ft || 'Thanks for stopping by', wave: s.extras.footerWave ? undefined : '0' },
+          },
+        });
+      }
+      if (s.extras.visitor) {
+        const q = qs({ username: u, label: 'Profile views', color: P ? hx(P.primary) : seed, style: 'for-the-badge' });
+        rows.push({
+          kind: 'visitor',
+          item: { widget: 'visitor', alt: 'Profile views', src: `https://komarev.com/ghpvc/?${q}` },
         });
       }
     }
@@ -166,12 +228,16 @@
 
   function buildPixel(s, P) {
     const base = resolveApiBase(s);
-    const { rows, u } = pixelSpecs(s);
+    const { rows } = pixelSpecs(s, P);
     const A = s.style.align === 'left' ? 'left' : 'center';
     const mode = s.style.assetMode || 'dark';
 
     const urlFor = (item, m) => `${base}/api/${item.widget}?${qs({ ...item.params, mode: m })}`;
     const imgTag = item => {
+      if (item.widget === 'image' && item.isLocalOnly) {
+        const w = item.width ? ` width="${item.width}"` : '';
+        return `<img${w} src="./assets/${esc(item.localFile)}" alt="${esc(item.alt)}" />`;
+      }
       const w = item.width ? ` width="${item.width}"` : '';
       if (mode === 'auto') {
         return [
@@ -186,24 +252,23 @@
     };
     const wrapLink = item => item.href ? `<a href="${esc(item.href)}">${imgTag(item)}</a>` : imgTag(item);
 
-    const out = [
-      '<!-- Generated with README You · Material 3 Expressive dynamic SVG widgets -->',
-      '',
-    ];
-
+    const out = ['<!-- Generated with README You · Material 3 Expressive dynamic SVG widgets -->', ''];
     for (const row of rows) {
       if (row.kind === 'single') {
         out.push(`<p align="${A}">`, `  ${imgTag(row.item)}`, '</p>', '');
+      } else if (row.kind === 'visitor') {
+        out.push(`<p align="${A}"><img src="${esc(row.item.src)}" alt="Profile views" /></p>`, '');
+      } else if (row.kind === 'images') {
+        const locals = row.items.filter(it => it.isLocalOnly);
+        if (locals.length) out.push(`<!-- Local framed image(s): click Download SVG in the editor and upload to ./assets/ in your repo -->`);
+        out.push(`<p align="${A}">`);
+        row.items.forEach(it => out.push(`  ${imgTag(it)}`));
+        out.push('</p>', '');
       } else {
         out.push(`<p align="${A}">`);
         row.items.forEach(it => out.push(`  ${wrapLink(it)}`));
         out.push('</p>', '');
       }
-    }
-
-    if (s.extras.enabled && s.extras.visitor) {
-      const q = qs({ username: u, label: 'Profile views', color: hx(P.primary), style: 'for-the-badge' });
-      out.push(`<p align="${A}"><img src="https://komarev.com/ghpvc/?${q}" alt="Profile views" /></p>`, '');
     }
 
     return out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';

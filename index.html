@@ -81,6 +81,17 @@
               <input type="checkbox" class="switch" data-bind="header.quoteEnabled">
             </label>
           </div>
+          <div class="grid-3 only-pixel">
+            <div>
+              <div class="sub-label"><span>Profile style</span></div>
+              <div class="btn-group" data-seg="header.heroStyle">
+                <button type="button" data-value="card" class="ripple">Card</button>
+                <button type="button" data-value="fetch" class="ripple">Fetch</button>
+              </div>
+            </div>
+            <label class="field field-select"><span class="field-label">Avatar shape</span><select data-bind="header.avatarShape" id="avatarShapeSelect"></select></label>
+            <label class="field field-select"><span class="field-label">Rank shape</span><select data-bind="header.rankShape" id="rankShapeSelect"></select></label>
+          </div>
           <div class="list only-classic">
             <label class="list-item ripple">
               <span class="icon">waves</span>
@@ -105,12 +116,36 @@
       <section class="section" id="sec-about" data-section="about">
         <header class="section-head">
           <div class="section-icon"><span class="icon">person</span></div>
-          <div class="section-titles"><h2>About me</h2><p>A few bullet points — markdown works</p></div>
+          <div class="section-titles"><h2>About me</h2><p>Bullet points with Material You icons</p></div>
           <input type="checkbox" class="switch" data-bind="about.enabled" aria-label="Enable about">
         </header>
         <div class="section-body"><div class="section-inner"><div class="section-content">
           <label class="field"><span class="field-label">Heading</span><input data-bind="about.title"></label>
+          <div class="only-pixel">
+            <div class="sub-label"><span>Bullet style</span></div>
+            <div class="btn-group" data-seg="about.bullet">
+              <button type="button" data-value="icons" class="ripple"><span class="icon">auto_awesome</span>Icons</button>
+              <button type="button" data-value="shapes" class="ripple"><span class="icon">interests</span>Shapes</button>
+              <button type="button" data-value="dots" class="ripple"><span class="icon">more_horiz</span>Pills</button>
+            </div>
+          </div>
           <label class="field"><span class="field-label">Bullets (one per line)</span><textarea data-bind="about.text" rows="6"></textarea></label>
+        </div></div></div>
+      </section>
+
+      <!-- Framed images -->
+      <section class="section only-pixel" id="sec-images" data-section="images">
+        <header class="section-head">
+          <div class="section-icon"><span class="icon">image</span></div>
+          <div class="section-titles"><h2>Images</h2><p>Add photos with Material You shapes &amp; frames (up to 4)</p></div>
+          <input type="checkbox" class="switch" data-bind="images.enabled" aria-label="Enable images">
+        </header>
+        <div class="section-body"><div class="section-inner"><div class="section-content">
+          <div class="img-list" id="imageList"></div>
+          <div class="inline-actions">
+            <button type="button" class="btn btn-tonal ripple" id="imageAddBtn"><span class="icon">add_photo_alternate</span>Add image</button>
+          </div>
+          <p class="info-banner"><span class="icon">info</span><span>Paste an <code>https://</code> image URL (e.g. <code>raw.githubusercontent.com</code>) for live Vercel framing, or pick a local file to preview and click <b>Download SVG</b> (upload it to <code>./assets/</code> in your repo).</span></p>
         </div></div></div>
       </section>
 
@@ -118,11 +153,22 @@
       <section class="section" id="sec-skills" data-section="skills">
         <header class="section-head">
           <div class="section-icon"><span class="icon">code_blocks</span></div>
-          <div class="section-titles"><h2>Tech stack</h2><p>Icons by skillicons.dev — drag selected chips to reorder</p></div>
+          <div class="section-titles"><h2>Tech stack</h2><p>Material You tinted logos — drag selected chips to reorder</p></div>
           <input type="checkbox" class="switch" data-bind="skills.enabled" aria-label="Enable tech stack">
         </header>
         <div class="section-body"><div class="section-inner"><div class="section-content">
           <label class="field"><span class="field-label">Heading</span><input data-bind="skills.title"></label>
+          <div class="grid-2 only-pixel">
+            <div>
+              <div class="sub-label"><span>Display style</span></div>
+              <div class="btn-group" data-seg="skills.style">
+                <button type="button" data-value="pills" class="ripple">Pills</button>
+                <button type="button" data-value="tiles" class="ripple">Tiles</button>
+                <button type="button" data-value="icons" class="ripple">Icons</button>
+              </div>
+            </div>
+            <label class="field field-select" id="stackShapeWrap"><span class="field-label">Tile shape</span><select data-bind="skills.shape" id="stackShapeSelect"></select></label>
+          </div>
           <div class="sub-label"><span>Selected</span><button class="btn btn-text ripple" id="skillsClear" type="button"><span class="icon">clear_all</span>Clear</button></div>
           <div class="chips chips-selected" id="skillSelected"></div>
           <label class="field field-icon"><span class="icon">search</span><span class="field-stack"><span class="field-label">Search skills</span><input id="skillSearch" placeholder="react, rust, docker…"></span></label>
@@ -140,11 +186,11 @@
       <section class="section" id="sec-socials" data-section="socials">
         <header class="section-head">
           <div class="section-icon"><span class="icon">alternate_email</span></div>
-          <div class="section-titles"><h2>Socials</h2><p>shields.io badges — leave empty to hide</p></div>
+          <div class="section-titles"><h2>Socials</h2><p>Clickable badges — fill at least one link below</p></div>
           <input type="checkbox" class="switch" data-bind="socials.enabled" aria-label="Enable socials">
         </header>
         <div class="section-body"><div class="section-inner"><div class="section-content">
-          <label class="field"><span class="field-label">Heading</span><input data-bind="socials.title"></label>
+          <label class="field only-classic"><span class="field-label">Heading</span><input data-bind="socials.title"></label>
           <div class="sub-label"><span>Badge color</span></div>
           <div class="btn-group" data-seg="socials.colorMode">
             <button type="button" data-value="material" class="ripple"><span class="icon">palette</span>Primary</button>
@@ -180,6 +226,24 @@
         </header>
         <div class="section-body"><div class="section-inner"><div class="section-content">
           <label class="field"><span class="field-label">Heading</span><input data-bind="stats.title"></label>
+          <div class="only-pixel">
+            <div class="sub-label"><span>Stats style</span></div>
+            <div class="btn-group compact-seg" data-seg="stats.style">
+              <button type="button" data-value="bento" class="ripple">Bento</button>
+              <button type="button" data-value="gauges" class="ripple">Gauges</button>
+              <button type="button" data-value="liquid" class="ripple">Liquid</button>
+              <button type="button" data-value="matrix" class="ripple">Matrix</button>
+            </div>
+          </div>
+          <div class="only-pixel">
+            <div class="sub-label"><span>Top languages style</span></div>
+            <div class="btn-group compact-seg" data-seg="stats.langsStyle">
+              <button type="button" data-value="liquid" class="ripple">Liquid</button>
+              <button type="button" data-value="rings" class="ripple">Rings</button>
+              <button type="button" data-value="dots" class="ripple">Dots</button>
+              <button type="button" data-value="blocks" class="ripple">Blocks</button>
+            </div>
+          </div>
           <div class="list">
             <label class="list-item ripple"><span class="icon">query_stats</span><span class="li-text"><b>Stats card</b><small>Stars, commits, PRs, issues &amp; rank</small></span><input type="checkbox" class="switch" data-bind="stats.card"></label>
             <label class="list-item ripple"><span class="icon">donut_large</span><span class="li-text"><b>Top languages</b><small>Compact language breakdown</small></span><input type="checkbox" class="switch" data-bind="stats.langs"></label>
@@ -201,7 +265,7 @@
           <input type="checkbox" class="switch" data-bind="repos.enabled" aria-label="Enable projects">
         </header>
         <div class="section-body"><div class="section-inner"><div class="section-content">
-          <label class="field"><span class="field-label">Heading</span><input data-bind="repos.title"></label>
+          <label class="field only-classic"><span class="field-label">Heading</span><input data-bind="repos.title"></label>
           <div class="chips" id="repoList"></div>
           <form class="inline-add" id="repoAddForm">
             <label class="field field-icon"><span class="icon">add_link</span><span class="field-stack"><span class="field-label">Add repository by name</span><input id="repoAddInput" placeholder="my-dotfiles" spellcheck="false"></span></label>
@@ -246,6 +310,24 @@
               <div class="btn-group" data-seg="style.layout">
                 <button type="button" data-value="bento" class="ripple"><span class="icon">grid_view</span>Bento</button>
                 <button type="button" data-value="modular" class="ripple"><span class="icon">view_agenda</span>Modular</button>
+              </div>
+            </div>
+          </div>
+          <div class="grid-2 only-pixel">
+            <div>
+              <div class="sub-label"><span>Surface style</span></div>
+              <div class="btn-group compact-seg" data-seg="style.surface">
+                <button type="button" data-value="caelestia" class="ripple">Caelestia</button>
+                <button type="button" data-value="tinted" class="ripple">Tinted</button>
+                <button type="button" data-value="duo" class="ripple">Duo</button>
+              </div>
+            </div>
+            <div>
+              <div class="sub-label"><span>Numerals</span></div>
+              <div class="btn-group compact-seg" data-seg="style.digits">
+                <button type="button" data-value="round" class="ripple">Round</button>
+                <button type="button" data-value="dots" class="ripple">Dots</button>
+                <button type="button" data-value="tall" class="ripple">Tall</button>
               </div>
             </div>
           </div>

@@ -43,7 +43,10 @@ npm run dev
 | `/api/streak` | `u` | Media-player streak/activity + heatmap |
 | `/api/quote` | `u` or `quote` | Expressive quote card (`cw` optional width) |
 | `/api/about` | `about` | Checklist card (`\|`-separated items, `title`, `cw`) |
-| `/api/stack` | `skills` | Comma-separated skill IDs (`title`) |
+| `/api/stack` | `skills` | Comma-separated skill IDs (`title`, `st=pills\|tiles\|icons`, `sh=mix\|<shape>`) |
+| `/api/image` | `src` | Framed custom HTTPS image (`shape`, `bd=ring\|none\|double\|card`, `sz=sm\|md\|wide\|full`, `cap`) |
+| `/api/graph` | `u` | Full-width contribution dot heatmap / top repos activity |
+| `/api/icons` | `i` | JSON monochrome Simple Icons `<path>` map |
 | `/api/repo` | `u`, `repo` | Pinned repository card |
 | `/api/social` | `type` | Clickable pill or tile (`shape`, `cm`, `compact=1`, `label`) |
 | `/api/footer` | `text` | Wavy divider with centered pill |
