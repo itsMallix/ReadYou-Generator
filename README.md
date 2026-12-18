@@ -47,6 +47,7 @@ npm run dev
 | `/api/repo` | `u`, `repo` | Pinned repository card |
 | `/api/social` | `type` | Clickable pill or tile (`shape`, `cm`, `compact=1`, `label`) |
 | `/api/footer` | `text` | Wavy divider with centered pill |
+| `/api/profile` | `u` | JSON profile, repos & stats (used by the web app via `GITHUB_TOKEN`) |
 | `/api/health` | — | JSON status & whether `GITHUB_TOKEN` is configured |
 
 Common theme params: `seed` (6-char hex without `#`), `v` (`ts` / `vb` / `ex` / `fd` / `mo`), `mode` (`dark` / `light`), `anim` (`1` / `0`).

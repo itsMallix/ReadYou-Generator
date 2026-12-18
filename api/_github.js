@@ -92,6 +92,9 @@ query($login: String!) {
     avatarUrl(size: 160)
     location
     company
+    websiteUrl
+    twitterUsername
+    url
     createdAt
     followers { totalCount }
     following { totalCount }
@@ -175,6 +178,11 @@ async function fetchGraphQL(username, token) {
     name: u.name || u.login,
     bio: u.bio || '',
     avatarUrl: u.avatarUrl || '',
+    htmlUrl: u.url || `https://github.com/${u.login}`,
+    blog: u.websiteUrl || '',
+    twitter: u.twitterUsername || '',
+    email: '',
+    createdAt: u.createdAt || null,
     location: u.location || '',
     company: u.company || '',
     sinceYear: u.createdAt ? new Date(u.createdAt).getUTCFullYear() : null,
@@ -236,6 +244,11 @@ async function fetchREST(username, token) {
     name: u.name || u.login,
     bio: u.bio || '',
     avatarUrl: u.avatar_url || '',
+    htmlUrl: u.html_url || `https://github.com/${u.login}`,
+    blog: u.blog || '',
+    twitter: u.twitter_username || '',
+    email: u.email || '',
+    createdAt: u.created_at || null,
     location: u.location || '',
     company: u.company || '',
     sinceYear: u.created_at ? new Date(u.created_at).getUTCFullYear() : null,

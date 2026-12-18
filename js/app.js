@@ -39,7 +39,7 @@
     repos: { enabled: true, title: '📌 Featured projects', list: [] },
     extras: { enabled: true, visitor: true, footerWave: true, footerText: 'Thanks for stopping by ✨' },
     style: { renderer: 'pixel', layout: 'bento', frame: true, animate: true, fromAvatar: true, seed: '#36B5C5', variant: 'tonalSpot', mode: 'dark', assetMode: 'dark', cardTheme: 'material', align: 'center', apiBase: '' },
-    cache: { profile: null, repos: [] },
+    cache: { profile: null, repos: [], stats: null },
   };
 
   /* ---------------- state ---------------- */
@@ -182,6 +182,7 @@
         hasGraph: true,
       };
     }
+    const cs = state.cache.stats;
     let stars = 0, forks = 0;
     const langCounts = {};
     repos.forEach(r => {
@@ -190,7 +191,7 @@
       if (r.language) langCounts[r.language] = (langCounts[r.language] || 0) + 1;
     });
     const totalLang = Object.values(langCounts).reduce((a, b) => a + b, 0) || 1;
-    const languages = Object.entries(langCounts).sort((a, b) => b[1] - a[1]).slice(0, 6)
+    const fallbackLangs = Object.entries(langCounts).sort((a, b) => b[1] - a[1]).slice(0, 6)
       .map(([name, c]) => ({ name, pct: (c / totalLang) * 100 }));
     return {
       login: p.login,
@@ -203,21 +204,21 @@
       followers: p.followers || 0,
       following: p.following || 0,
       repos: p.public_repos || repos.length,
-      stars,
-      forks,
-      prs: 0,
-      issues: 0,
-      commits: 0,
-      totalContributions: 0,
-      currentStreak: 0,
-      longestStreak: 0,
-      weeks: [],
-      languages,
+      stars: cs && cs.stars != null ? cs.stars : stars,
+      forks: cs && cs.forks != null ? cs.forks : forks,
+      prs: cs ? cs.prs || 0 : 0,
+      issues: cs ? cs.issues || 0 : 0,
+      commits: cs ? cs.commits || 0 : 0,
+      totalContributions: cs ? cs.totalContributions || 0 : 0,
+      currentStreak: cs ? cs.currentStreak || 0 : 0,
+      longestStreak: cs ? cs.longestStreak || 0 : 0,
+      weeks: cs && Array.isArray(cs.weeks) ? cs.weeks : [],
+      languages: cs && Array.isArray(cs.languages) && cs.languages.length ? cs.languages : fallbackLangs,
       topRepos: repos.slice(0, 12).map(r => ({
         name: r.name, stars: r.stargazers_count || 0, forks: r.forks_count || 0,
         language: r.language || '', description: r.description || '',
       })),
-      hasGraph: false,
+      hasGraph: Boolean(cs && cs.hasGraph),
     };
   }
 
@@ -255,7 +256,8 @@
   function renderOutput(immediate) {
     const md = Gen.build(state, assetScheme);
     const previewMode = effectivePreviewMode();
-    const key = `${md}|${previewMode}|${avatarDataUri.length}|${state.style.renderer}`;
+    const cs = state.cache.stats;
+    const key = `${md}|${previewMode}|${avatarDataUri.length}|${state.style.renderer}|${cs ? (cs.hasGraph ? 'g' : 'r') + (cs.totalContributions || 0) : 'n'}`;
     $('#ghUser').textContent = (state.username || 'username').trim() || 'username';
     if (md !== lastMd) {
       lastMd = md;
@@ -569,14 +571,34 @@
     btn.disabled = true;
     renderHero(true);
     try {
-      const api = 'https://api.github.com/users/' + encodeURIComponent(u);
-      const [ur, rr] = await Promise.all([fetch(api), fetch(api + '/repos?per_page=100&sort=pushed')]);
-      if (ur.status === 404) throw new Error(`User “${u}” not found`);
-      if (ur.status === 403 || ur.status === 429) throw new Error('GitHub API rate limit reached (60 req/hour). Try again later.');
-      if (!ur.ok) throw new Error('GitHub API error ' + ur.status);
-      const profile = await ur.json();
-      const repos = rr.ok ? await rr.json() : [];
-      applyProfile(profile, Array.isArray(repos) ? repos : []);
+      let profile = null, repos = [], stats = null, usedProxy = false;
+      if (location.protocol === 'http:' || location.protocol === 'https:') {
+        try {
+          const pr = await fetch('/api/profile?u=' + encodeURIComponent(u));
+          const isJson = (pr.headers.get('content-type') || '').includes('application/json');
+          if (isJson) {
+            const payload = await pr.json();
+            if (!pr.ok) throw new Error(payload.error || 'GitHub API error ' + pr.status);
+            profile = payload.profile;
+            repos = Array.isArray(payload.repos) ? payload.repos : [];
+            stats = payload.stats || null;
+            usedProxy = true;
+          }
+        } catch (proxyErr) {
+          // If the backend itself returned a GitHub/validation error, surface it directly
+          if (!(proxyErr instanceof TypeError)) throw proxyErr;
+        }
+      }
+      if (!usedProxy) {
+        const api = 'https://api.github.com/users/' + encodeURIComponent(u);
+        const [ur, rr] = await Promise.all([fetch(api), fetch(api + '/repos?per_page=100&sort=pushed')]);
+        if (ur.status === 404) throw new Error(`User “${u}” not found`);
+        if (ur.status === 403 || ur.status === 429) throw new Error('GitHub API rate limit reached (60 req/hour). Try again later.');
+        if (!ur.ok) throw new Error('GitHub API error ' + ur.status);
+        profile = await ur.json();
+        repos = rr.ok ? await rr.json() : [];
+      }
+      applyProfile(profile, Array.isArray(repos) ? repos : [], stats);
       snackbar(`Loaded @${profile.login}`, 'check_circle');
     } catch (err) {
       snackbar(err instanceof TypeError ? 'Network error — check your connection' : err.message, 'error');
@@ -586,14 +608,15 @@
     }
   }
 
-  function applyProfile(p, repos) {
+  function applyProfile(p, repos, stats = null) {
     const sameUser = state.cache.profile && state.cache.profile.login === p.login;
     const pick = ({ login, name, bio, avatar_url, html_url, location, company, blog, twitter_username, email, public_repos, followers, following, created_at }) =>
       ({ login, name, bio, avatar_url, html_url, location, company, blog, twitter_username, email, public_repos, followers, following, created_at });
     const own = repos.filter(r => !r.fork && r.name.toLowerCase() !== p.login.toLowerCase())
-      .sort((a, b) => b.stargazers_count - a.stargazers_count || new Date(b.pushed_at) - new Date(a.pushed_at));
+      .sort((a, b) => b.stargazers_count - a.stargazers_count || new Date(b.pushed_at || 0) - new Date(a.pushed_at || 0));
     state.cache.profile = pick(p);
     state.cache.repos = own.map(r => ({ name: r.name, stargazers_count: r.stargazers_count, forks_count: r.forks_count || 0, description: r.description, language: r.language }));
+    state.cache.stats = stats ? { ...stats, weeks: (stats.weeks || []).slice(-24) } : null;
 
     state.username = p.login;
     state.name = p.name || p.login;

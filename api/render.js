@@ -86,6 +86,64 @@ module.exports = async function handler(req, res) {
       return;
     }
 
+    if (widget === 'profile') {
+      const sendJson = (code, body, cache = 'no-store') => {
+        res.statusCode = code;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', cache);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.end(JSON.stringify(body));
+      };
+      const u = (q.u || q.username || '').trim();
+      if (!validUser(u)) return sendJson(400, { error: 'Invalid GitHub username.' });
+      try {
+        const d = await getUserData(u, { includeAvatar: false });
+        return sendJson(200, {
+          profile: {
+            login: d.login,
+            name: d.name,
+            bio: d.bio,
+            avatar_url: d.avatarUrl,
+            html_url: d.htmlUrl || `https://github.com/${d.login}`,
+            location: d.location,
+            company: d.company,
+            blog: d.blog || '',
+            twitter_username: d.twitter || '',
+            email: d.email || '',
+            public_repos: d.repos,
+            followers: d.followers,
+            following: d.following,
+            created_at: d.createdAt || null,
+          },
+          repos: (d.topRepos || []).map(r => ({
+            name: r.name,
+            stargazers_count: r.stars || 0,
+            forks_count: r.forks || 0,
+            description: r.description || '',
+            language: r.language || '',
+            fork: false,
+            pushed_at: null,
+          })),
+          stats: {
+            stars: d.stars,
+            forks: d.forks,
+            prs: d.prs,
+            issues: d.issues,
+            commits: d.commits,
+            totalContributions: d.totalContributions,
+            currentStreak: d.currentStreak,
+            longestStreak: d.longestStreak,
+            weeks: (d.weeks || []).slice(-24),
+            languages: d.languages || [],
+            hasGraph: Boolean(d.hasGraph),
+          },
+        }, 'public, max-age=300, s-maxage=900, stale-while-revalidate=3600');
+      } catch (err) {
+        const code = err && err.status >= 400 && err.status < 600 ? err.status : 500;
+        return sendJson(code, { error: code === 500 ? 'Temporary error fetching GitHub data.' : err.message });
+      }
+    }
+
     // Widgets that require a GitHub username
     const USER_WIDGETS = new Set(['bento', 'hero', 'stats', 'langs', 'streak', 'quote', 'about', 'repo']);
     if (!USER_WIDGETS.has(widget)) {
