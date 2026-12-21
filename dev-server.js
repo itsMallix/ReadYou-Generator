@@ -52,6 +52,7 @@ const server = http.createServer(async (req, res) => {
     }
     const ext = path.extname(full).toLowerCase();
     res.setHeader('Content-Type', MIME[ext] || 'application/octet-stream');
+    res.setHeader('Cache-Control', 'no-store');
     fs.createReadStream(full).pipe(res);
   } catch (err) {
     res.statusCode = 500;

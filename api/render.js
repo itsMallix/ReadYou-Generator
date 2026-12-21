@@ -136,10 +136,26 @@ module.exports = async function handler(req, res) {
     }
     if (widget === 'views' || widget === 'visitor') {
       const u = (q.u || q.username || '').trim();
+      const wantJson = q.format === 'json' || q.json === '1';
       if (!validUser(u)) {
+        if (wantJson) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ error: 'Invalid GitHub username.' }));
+          return;
+        }
         return sendSvg(res, Widgets.renderError('Missing or invalid ?u=username parameter.', theme), 400, CACHE_ERR);
       }
-      const count = await fetchProfileViews(u, { base: q.base });
+      const peek = q.peek === '1' || wantJson;
+      const count = await fetchProfileViews(u, { base: q.base, peek });
+      if (wantJson) {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'private, max-age=300');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.end(JSON.stringify({ username: u, count }));
+        return;
+      }
       return sendSvg(res, Widgets.renderViews(count, {
         ...theme,
         label: cap(q.label, 32),

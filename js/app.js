@@ -45,7 +45,7 @@
     repos: { enabled: true, title: '📌 Featured projects', list: [] },
     extras: { enabled: true, visitor: true, visitorLabel: 'Profile views', footerWave: true, footerText: 'Thanks for stopping by ✨' },
     style: { renderer: 'pixel', layout: 'bento', bentoLayout: '', surface: 'caelestia', digits: 'round', frame: true, animate: true, fromAvatar: true, seed: '#36B5C5', variant: 'tonalSpot', mode: 'dark', assetMode: 'dark', cardTheme: 'material', align: 'center', apiBase: '' },
-    cache: { profile: null, repos: [], stats: null },
+    cache: { profile: null, repos: [], stats: null, views: null },
   };
 
   /* ---------------- state ---------------- */
@@ -84,12 +84,44 @@
   let customAvatarError = '';
   let customAvatarReqId = 0;
   let customAvatarTimer;
-  let activeBlobs = [];
+  const slotMap = new Map(); // slotKey -> { el, sig, blobUrl, busy, pending }
   const logoCache = {};
   const attemptedLogos = new Set();
   const localImages = {}; // runtime map: imageItem.id -> data:image/...;base64,...
   const remoteImages = {}; // runtime cache: https URL -> data:image/...;base64,...
   const pendingRemoteImages = new Set();
+  const remoteWarmTimers = {};
+  const viewsFetching = new Set();
+  let viewsTimer;
+
+  function getPreviewViewsCount(u) {
+    const clean = String(u || '').trim().toLowerCase();
+    if (clean && state.cache.views && String(state.cache.views.user || '').toLowerCase() === clean) {
+      return state.cache.views.count;
+    }
+    return clean ? '…' : '0';
+  }
+
+  function fetchViewsCountOnce(username, force = false) {
+    const u = String(username || '').trim();
+    const key = u.toLowerCase();
+    if (!u || !/^[a-zA-Z0-9-]{1,39}$/.test(u) || viewsFetching.has(key)) return;
+    if (!force && state.cache.views && String(state.cache.views.user || '').toLowerCase() === key) return;
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+    viewsFetching.add(key);
+    fetch(`/api/views?u=${encodeURIComponent(u)}&format=json&peek=1`)
+      .then(async r => {
+        if (!r.ok || !(r.headers.get('content-type') || '').includes('application/json')) return;
+        const payload = await r.json();
+        if (payload && payload.count != null) {
+          state.cache.views = { user: u, count: String(payload.count) };
+          save();
+          renderOutput(true);
+        }
+      })
+      .catch(() => {})
+      .finally(() => viewsFetching.delete(key));
+  }
 
   function warmRemoteImage(url) {
     const u = String(url || '').trim();
@@ -329,10 +361,360 @@
     }, 120);
   }
 
-  function svgBlobUrl(svg) {
-    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
-    activeBlobs.push(url);
-    return url;
+  const svgParser = new DOMParser();
+  const DATA_HREF_RE = /\bhref="(data:image\/[^"]+)"/g;
+  let slotIdSeq = 0;
+
+  function clearAllSlots() {
+    for (const slot of slotMap.values()) {
+      slot.disposed = true;
+      slot.pending = null;
+    }
+    slotMap.clear();
+  }
+
+  function preparePreviewSvg(svgStr, prefix) {
+    const hrefs = [];
+    let out = svgStr
+      .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+      .replace(/<style>[\s\S]*?<\/style>/g, '');
+    out = out.replace(DATA_HREF_RE, (_, uri) => {
+      const idx = hrefs.length;
+      hrefs.push(uri);
+      return `href="__RYIMG_${idx}__"`;
+    });
+    const idMap = new Map();
+    let n = 0;
+    out = out.replace(/\bid="([^"]+)"/g, (_, id) => {
+      let mapped = idMap.get(id);
+      if (!mapped) { mapped = `${prefix}-${n++}`; idMap.set(id, mapped); }
+      return `id="${mapped}"`;
+    });
+    if (idMap.size) {
+      out = out.replace(/url\(#([^)]+)\)/g, (m, id) => {
+        const mapped = idMap.get(id);
+        return mapped ? `url(#${mapped})` : m;
+      });
+    }
+    return { svg: out, hrefs };
+  }
+
+  function resolveHref(val, hrefs) {
+    if (val && val.startsWith('__RYIMG_') && val.endsWith('__')) {
+      const idx = Number(val.slice(8, -2));
+      if (Number.isInteger(idx) && hrefs[idx] !== undefined) return hrefs[idx];
+    }
+    return val;
+  }
+
+  function applySvgSizing(svgEl, widthStyle) {
+    const w = parseFloat(svgEl.getAttribute('width')) || 0;
+    const h = parseFloat(svgEl.getAttribute('height')) || 0;
+    svgEl.classList.add('px-svg');
+    if (w > 0 && h > 0) {
+      svgEl.style.setProperty('--svg-w', `${w}px`);
+      svgEl.style.setProperty('--svg-h', `${h}px`);
+      svgEl.style.setProperty('--svg-ar', String(w / h));
+      svgEl.style.aspectRatio = `${w} / ${h}`;
+    }
+    if (widthStyle) svgEl.style.width = widthStyle;
+    else if (svgEl.style.width) svgEl.style.width = '';
+  }
+
+  function syncElementAttrs(cur, next, hrefs, isRoot = false) {
+    const isImg = cur.localName === 'image';
+    for (let i = cur.attributes.length - 1; i >= 0; i--) {
+      const attr = cur.attributes[i];
+      if (isRoot && (attr.name === 'class' || attr.name === 'style')) continue;
+      if (!next.hasAttribute(attr.name)) {
+        cur.removeAttribute(attr.name);
+        if (isImg && attr.name === 'href') cur._ryHref = '';
+      }
+    }
+    for (let i = 0; i < next.attributes.length; i++) {
+      const attr = next.attributes[i];
+      if (isRoot && (attr.name === 'class' || attr.name === 'style')) continue;
+      if (isImg && attr.name === 'href') {
+        const realHref = resolveHref(attr.value, hrefs);
+        if (cur._ryHref !== realHref) {
+          cur.setAttribute('href', realHref);
+          cur._ryHref = realHref;
+        }
+        continue;
+      }
+      if (cur.getAttribute(attr.name) !== attr.value) {
+        cur.setAttribute(attr.name, attr.value);
+      }
+    }
+  }
+
+  function collectLiveImages(root) {
+    const pool = new Map();
+    if (!root || typeof root.querySelectorAll !== 'function') return pool;
+    const imgs = root.querySelectorAll('image');
+    for (const im of imgs) {
+      const h = im._ryHref || im.getAttribute('href');
+      if (!h) continue;
+      let bucket = pool.get(h);
+      if (!bucket) { bucket = []; pool.set(h, bucket); }
+      bucket.push(im);
+    }
+    return pool;
+  }
+
+  function removeFromPool(pool, imgEl) {
+    if (!pool || !imgEl) return;
+    const h = imgEl._ryHref || imgEl.getAttribute('href');
+    const bucket = h ? pool.get(h) : null;
+    if (!bucket) return;
+    const idx = bucket.indexOf(imgEl);
+    if (idx >= 0) bucket.splice(idx, 1);
+  }
+
+  function hydrateNewNode(node, hrefs, livePool) {
+    if (node.nodeType !== 1) return node;
+    if (node.localName === 'image') {
+      const realHref = resolveHref(node.getAttribute('href'), hrefs);
+      const bucket = livePool && realHref ? livePool.get(realHref) : null;
+      if (bucket && bucket.length) {
+        const reused = bucket.pop();
+        syncElementAttrs(reused, node, hrefs, false);
+        return reused;
+      }
+      if (realHref != null) {
+        node.setAttribute('href', realHref);
+        node._ryHref = realHref;
+      }
+      return node;
+    }
+    const imgs = node.querySelectorAll('image');
+    for (const im of imgs) {
+      const realHref = resolveHref(im.getAttribute('href'), hrefs);
+      const bucket = livePool && realHref ? livePool.get(realHref) : null;
+      if (bucket && bucket.length) {
+        const reused = bucket.pop();
+        syncElementAttrs(reused, im, hrefs, false);
+        im.replaceWith(reused);
+      } else if (realHref != null) {
+        im.setAttribute('href', realHref);
+        im._ryHref = realHref;
+      }
+    }
+    return node;
+  }
+
+  function nodesMatch(a, b) {
+    if (!a || !b || a.nodeType !== b.nodeType) return false;
+    if (a.nodeType === 3) return true;
+    if (a.nodeType !== 1) return a.nodeName === b.nodeName;
+    return a.localName === b.localName;
+  }
+
+  function morphSvgNode(cur, next, hrefs, livePool, isRoot = false) {
+    if (cur.nodeType === 3) {
+      if (cur.nodeValue !== next.nodeValue) cur.nodeValue = next.nodeValue;
+      return;
+    }
+    if (cur.nodeType !== 1) return;
+    if (cur.localName === 'image') removeFromPool(livePool, cur);
+    syncElementAttrs(cur, next, hrefs, isRoot);
+
+    const nextKids = Array.from(next.childNodes);
+    for (let i = 0; i < nextKids.length; i++) {
+      const n = nextKids[i];
+      const c = cur.childNodes[i];
+      if (!c) {
+        cur.appendChild(hydrateNewNode(n, hrefs, livePool));
+        continue;
+      }
+      if (nodesMatch(c, n)) {
+        morphSvgNode(c, n, hrefs, livePool, false);
+        continue;
+      }
+      let matchCur = null;
+      const curLimit = Math.min(cur.childNodes.length, i + 5);
+      for (let j = i + 1; j < curLimit; j++) {
+        if (nodesMatch(cur.childNodes[j], n)) { matchCur = cur.childNodes[j]; break; }
+      }
+      let cMatchesLaterNext = false;
+      const nextLimit = Math.min(nextKids.length, i + 5);
+      for (let k = i + 1; k < nextLimit; k++) {
+        if (nodesMatch(c, nextKids[k])) { cMatchesLaterNext = true; break; }
+      }
+      if (cMatchesLaterNext) {
+        cur.insertBefore(hydrateNewNode(n, hrefs, livePool), c);
+      } else if (matchCur) {
+        cur.insertBefore(matchCur, c);
+        morphSvgNode(matchCur, n, hrefs, livePool, false);
+      } else {
+        cur.replaceChild(hydrateNewNode(n, hrefs, livePool), c);
+      }
+    }
+    while (cur.childNodes.length > nextKids.length) {
+      cur.removeChild(cur.lastChild);
+    }
+  }
+
+  function parsePreviewSvg(svgStr, prefix) {
+    const { svg, hrefs } = preparePreviewSvg(svgStr, prefix);
+    const doc = svgParser.parseFromString(svg, 'image/svg+xml');
+    const root = doc.documentElement;
+    if (!root || root.localName !== 'svg' || root.querySelector('parsererror')) return null;
+    return { root: document.importNode(root, true), hrefs };
+  }
+
+  function buildInlineSvgEl(svgStr, prefix, widthStyle) {
+    const parsed = parsePreviewSvg(svgStr, prefix);
+    if (!parsed) return null;
+    hydrateNewNode(parsed.root, parsed.hrefs, null);
+    applySvgSizing(parsed.root, widthStyle);
+    return parsed.root;
+  }
+
+  function applyRemoteImgUpdate(slot, job) {
+    slot.busy = true;
+    const { sig, alt, widthStyle, url, fallbackSvg } = job;
+    const nextImg = document.createElement('img');
+    nextImg.alt = alt || '';
+    nextImg.draggable = false;
+    if (widthStyle) nextImg.style.width = widthStyle;
+
+    const finish = (finalEl, kind, finalSig) => {
+      if (slot.disposed || slot.kind !== 'img') return;
+      const oldEl = slot.el;
+      slot.el = finalEl;
+      slot.kind = kind;
+      slot.sig = finalSig;
+      if (oldEl && oldEl.isConnected && oldEl !== finalEl) oldEl.replaceWith(finalEl);
+      slot.busy = false;
+      if (slot.pending) {
+        const nextJob = slot.pending;
+        slot.pending = null;
+        if (nextJob.sig !== slot.sig) applyRemoteImgUpdate(slot, nextJob);
+      }
+    };
+
+    const onDecoded = () => finish(nextImg, 'img', sig);
+    const onFailed = () => {
+      const fbEl = buildInlineSvgEl(fallbackSvg(), slot.id, widthStyle);
+      if (fbEl) return finish(fbEl, 'svg', sig);
+      slot.busy = false;
+    };
+
+    nextImg.src = url;
+    if (typeof nextImg.decode === 'function') {
+      nextImg.decode().then(onDecoded, onFailed);
+    } else {
+      nextImg.addEventListener('load', onDecoded, { once: true });
+      nextImg.addEventListener('error', onFailed, { once: true });
+    }
+  }
+
+  function mountOrUpdateSlot(slotKey, it, data, previewMode, widthStyle = '') {
+    const isRemoteFetch = (it.widget === 'image' && it.params && it.params.src && !remoteImages[it.params.src] && (location.protocol === 'http:' || location.protocol === 'https:'))
+      || (it.widget === 'image' && it.params && it.params.u && !it.params.src && !ghAvatarDataUri && (location.protocol === 'http:' || location.protocol === 'https:'));
+
+    let slot = slotMap.get(slotKey);
+
+    if (isRemoteFetch) {
+      if (it.params.src) warmRemoteImage(it.params.src);
+      const url = `/api/image?${toQs({ ...it.params, mode: previewMode })}`;
+      const sig = 'url:' + url;
+      const fallbackSvg = () => Widgets.renderImage('', widgetOptsFromParams(it.params, previewMode));
+      if (!slot) {
+        const id = 'ryp' + (++slotIdSeq);
+        const img = document.createElement('img');
+        img.alt = it.alt || '';
+        img.draggable = false;
+        if (widthStyle) img.style.width = widthStyle;
+        img.addEventListener('error', () => {
+          if (slot.disposed || slot.kind !== 'img') return;
+          const fbEl = buildInlineSvgEl(fallbackSvg(), slot.id, widthStyle);
+          if (fbEl) {
+            if (img.isConnected) img.replaceWith(fbEl);
+            slot.el = fbEl;
+            slot.kind = 'svg';
+          }
+        }, { once: true });
+        img.src = url;
+        slot = { id, kind: 'img', el: img, sig, busy: false, pending: null };
+        slotMap.set(slotKey, slot);
+        return slot.el;
+      }
+      if (widthStyle) slot.el.style.width = widthStyle;
+      else if (slot.el.style.width) slot.el.style.width = '';
+      if (slot.sig === sig && !slot.pending) return slot.el;
+      if (slot.kind !== 'img') {
+        const img = document.createElement('img');
+        img.alt = it.alt || '';
+        img.draggable = false;
+        if (widthStyle) img.style.width = widthStyle;
+        img.src = url;
+        const oldEl = slot.el;
+        slot.el = img;
+        slot.kind = 'img';
+        slot.sig = sig;
+        if (oldEl && oldEl.isConnected) oldEl.replaceWith(img);
+        return slot.el;
+      }
+      const job = { sig, alt: it.alt || '', widthStyle, url, fallbackSvg };
+      if (slot.busy) slot.pending = job;
+      else applyRemoteImgUpdate(slot, job);
+      return slot.el;
+    }
+
+    // Live inline <svg> with in-place DOM morphing (0.0ms blink in Firefox/Zen & Chromium)
+    const svg = renderPixelWidget(it, data, previewMode);
+    const sig = 'svg:' + svg;
+
+    if (!slot) {
+      const id = 'ryp' + (++slotIdSeq);
+      const svgEl = buildInlineSvgEl(svg, id, widthStyle) || document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svgEl.classList.add('px-svg');
+      slot = { id, kind: 'svg', el: svgEl, sig, busy: false, pending: null };
+      slotMap.set(slotKey, slot);
+      return slot.el;
+    }
+
+    if (slot.kind !== 'svg') {
+      // Upgrade from temporary remote <img> once image data URI has warmed
+      const svgEl = buildInlineSvgEl(svg, slot.id, widthStyle);
+      if (svgEl) {
+        const oldEl = slot.el;
+        slot.el = svgEl;
+        slot.kind = 'svg';
+        slot.sig = sig;
+        slot.busy = false;
+        slot.pending = null;
+        if (oldEl && oldEl.isConnected) oldEl.replaceWith(svgEl);
+      }
+      return slot.el;
+    }
+
+    if (slot.sig === sig) {
+      if (widthStyle) slot.el.style.width = widthStyle;
+      else if (slot.el.style.width) slot.el.style.width = '';
+      return slot.el;
+    }
+
+    const parsed = parsePreviewSvg(svg, slot.id);
+    if (parsed) {
+      const livePool = collectLiveImages(slot.el);
+      morphSvgNode(slot.el, parsed.root, parsed.hrefs, livePool, true);
+      applySvgSizing(slot.el, widthStyle);
+      slot.sig = sig;
+    }
+    return slot.el;
+  }
+
+  function pruneSlots(usedKeys) {
+    for (const [k, slot] of slotMap.entries()) {
+      if (!usedKeys.has(k)) {
+        slot.disposed = true;
+        slot.pending = null;
+        slotMap.delete(k);
+      }
+    }
   }
 
   function widgetOptsFromParams(params, mode) {
@@ -390,7 +772,7 @@
       case 'about': return Widgets.renderAbout(data, { ...p, aboutTitle: p.title || p.aboutTitle });
       case 'stack': return Widgets.renderStack(p);
       case 'social': return Widgets.renderSocial(p);
-      case 'views': return Widgets.renderViews('1,248', p);
+      case 'views': return Widgets.renderViews(getPreviewViewsCount((state.username || '').trim()), p);
       case 'footer': return Widgets.renderFooter(p);
       case 'image': {
         const uri = p.u && !p.src
@@ -437,28 +819,7 @@
     el.classList.toggle('warn', n > 4);
   }
 
-  function makeImgEl(it, data, previewMode) {
-    const img = document.createElement('img');
-    img.alt = it.alt || '';
-    img.draggable = false;
-    if (it.widget === 'image' && it.params && it.params.src && !remoteImages[it.params.src] && (location.protocol === 'http:' || location.protocol === 'https:')) {
-      warmRemoteImage(it.params.src);
-      img.src = `/api/image?${toQs({ ...it.params, mode: previewMode })}`;
-      img.addEventListener('error', () => {
-        img.src = svgBlobUrl(Widgets.renderImage('', widgetOptsFromParams(it.params, previewMode)));
-      }, { once: true });
-    } else if (it.widget === 'image' && it.params && it.params.u && !it.params.src && !ghAvatarDataUri && (location.protocol === 'http:' || location.protocol === 'https:')) {
-      img.src = `/api/image?${toQs({ ...it.params, mode: previewMode })}`;
-      img.addEventListener('error', () => {
-        img.src = svgBlobUrl(Widgets.renderImage('', widgetOptsFromParams(it.params, previewMode)));
-      }, { once: true });
-    } else {
-      img.src = svgBlobUrl(renderPixelWidget(it, data, previewMode));
-    }
-    return img;
-  }
-
-  function buildArrangeBoard(fullRows, data, previewMode) {
+  function buildArrangeBoard(fullRows, data, previewMode, usedKeys) {
     const wrap = document.createElement('div');
     wrap.style.width = '100%';
     const bar = document.createElement('div');
@@ -484,13 +845,19 @@
           } else {
             tile.classList.add('auto-h', `tile-${cell.id}`);
           }
-          tile.appendChild(makeImgEl(cell.item, data, previewMode));
+          const sk = `arr:${cell.id}`;
+          usedKeys.add(sk);
+          tile.appendChild(mountOrUpdateSlot(sk, cell.item, data, previewMode));
         } else {
           tile.classList.add('composite', 'auto-h', `tile-${cell.id}`);
           if (cell.id === 'images' && cell.rawItems.length > 1) tile.classList.add('multi-img');
           if (cell.id === 'repos' && (cell.rawItems.length <= 1 || cell.span <= 6)) tile.classList.add('single-col');
           if (cell.id === 'socials' && state.socials.compact) tile.classList.add('compact');
-          for (const it of cell.rawItems) tile.appendChild(makeImgEl(it, data, previewMode));
+          cell.rawItems.forEach((it, idx) => {
+            const sk = `arr:${cell.id}:${it.localId || it.params?.repo || it.params?.type || idx}`;
+            usedKeys.add(sk);
+            tile.appendChild(mountOrUpdateSlot(sk, it, data, previewMode));
+          });
         }
 
         const overlay = document.createElement('div');
@@ -560,8 +927,16 @@
     return wrap;
   }
 
-  let lastMd = '', lastKey = '', previewTimer;
-  function renderOutput(immediate) {
+  let lastMd = '', renderedCodeMd = '', lastKey = '', lastStructKey = '', previewTimer, previewRaf = 0;
+
+  function syncCodeView() {
+    if (renderedCodeMd === lastMd) return;
+    if ($('#ghBox').dataset.view !== 'code') return;
+    renderedCodeMd = lastMd;
+    $('#mdCode').innerHTML = highlight(lastMd);
+  }
+
+  function runRenderOutput() {
     const rt = genRuntime();
     const md = Gen.build(state, assetScheme, rt);
     const previewMode = effectivePreviewMode();
@@ -574,111 +949,238 @@
       })
       .join(';');
     const avSig = `${state.header.avatarSource}:${state.header.avatarFit}:${state.header.avatarBorder}:${state.header.avatarX || 0}:${state.header.avatarY || 0}:${state.header.avatarZoom || 100}:${ghAvatarDataUri.length}:${customAvatarDataUri.length}`;
+    const viewsSig = state.cache.views ? `${state.cache.views.user}:${state.cache.views.count}` : '';
     const lySig = `${arrangeMode ? 'A' : 'V'}:${state.style.bentoLayout || ''}`;
-    const key = `${md}|${previewMode}|${avSig}|${state.style.renderer}|${Object.keys(logoCache).length}|${imgSig}|${lySig}|${cs ? (cs.hasGraph ? 'g' : 'r') + (cs.totalContributions || 0) : 'n'}`;
+    const key = `${md}|${previewMode}|${avSig}|${viewsSig}|${state.style.renderer}|${Object.keys(logoCache).length}|${imgSig}|${lySig}|${cs ? (cs.hasGraph ? 'g' : 'r') + (cs.totalContributions || 0) : 'n'}`;
     $('#ghUser').textContent = (state.username || 'username').trim() || 'username';
     if (md !== lastMd) {
       lastMd = md;
-      $('#mdCode').innerHTML = highlight(md);
+      syncCodeView();
     }
     if (key === lastKey) return;
     lastKey = key;
-    clearTimeout(previewTimer);
+
     const isPixel = state.style.renderer !== 'classic';
-    const paint = () => {
-      const el = $('#mdPreview');
-      activeBlobs.forEach(u => URL.revokeObjectURL(u));
-      activeBlobs = [];
-      if (isPixel && window.Widgets) {
-        const { rows, fullRows } = Gen.pixelSpecs(state, assetScheme, rt);
-        const data = buildPreviewData();
-        ensureLogos((data.languages || []).slice(0, 5).map(l => Widgets.langToId(l.name)));
-        const alignCls = state.style.align === 'left' ? ' align-left' : '';
-        const stack = document.createElement('div');
-        stack.className = 'px-stack';
-        if (arrangeMode) {
-          const r = document.createElement('div');
-          r.className = 'px-row single' + alignCls;
-          r.appendChild(buildArrangeBoard(fullRows, data, previewMode));
-          stack.appendChild(r);
-          const vis = rows.find(x => x.kind === 'visitor');
-          if (vis) {
-            const vr = document.createElement('div');
-            vr.className = 'px-row visitor' + alignCls;
-            vr.appendChild(makeImgEl(vis.item, data, previewMode));
-            stack.appendChild(vr);
+    const el = $('#mdPreview');
+    if (isPixel && window.Widgets) {
+      const curMode = effectivePreviewMode();
+      const curRt = genRuntime();
+      const { rows, fullRows } = Gen.pixelSpecs(state, assetScheme, curRt);
+      const data = buildPreviewData();
+      ensureLogos((data.languages || []).slice(0, 5).map(l => Widgets.langToId(l.name)));
+      const alignCls = state.style.align === 'left' ? ' align-left' : '';
+      const usedKeys = new Set();
+
+      if (arrangeMode) {
+        const vis = rows.find(x => x.kind === 'visitor');
+        const arrStruct = 'A|' + alignCls + '|' + fullRows.map(r => r.items.map(c =>
+          `${c.id}:${c.span}:${c.w}x${c.h}:${c.size}:${c.rawItems ? c.rawItems.map((it, idx) => it.localId || it.params?.repo || it.params?.type || idx).join(',') : ''}`
+        ).join(';')).join('/') + '|' + (vis ? 'v' : '') + '|' + (state.socials.compact ? 'c' : '');
+
+        if (arrStruct === lastStructKey) {
+          for (const row of fullRows) {
+            for (const cell of row.items) {
+              if (cell.kind === 'single') {
+                const sk = `arr:${cell.id}`;
+                usedKeys.add(sk);
+                mountOrUpdateSlot(sk, cell.item, data, curMode);
+              } else {
+                cell.rawItems.forEach((it, idx) => {
+                  const sk = `arr:${cell.id}:${it.localId || it.params?.repo || it.params?.type || idx}`;
+                  usedKeys.add(sk);
+                  mountOrUpdateSlot(sk, it, data, curMode);
+                });
+              }
+            }
           }
-          el.replaceChildren(stack);
+          if (vis) {
+            usedKeys.add('arr:visitor');
+            mountOrUpdateSlot('arr:visitor', vis.item, data, curMode);
+          }
+          pruneSlots(usedKeys);
           return;
         }
-        for (const row of rows) {
-          const r = document.createElement('div');
-          if (row.kind === 'single') {
-            r.className = 'px-row single' + alignCls;
-            r.appendChild(makeImgEl(row.item, data, previewMode));
-          } else if (row.kind === 'mixed') {
-            r.className = 'px-row grid12';
-            for (const cell of row.cells) {
-              const c = document.createElement('div');
-              const cls = ['px-cell'];
-              if (alignCls) cls.push('align-left');
-              if (cell.id === 'images' && cell.items.length > 1) cls.push('multi-img');
-              if (cell.id === 'repos' && cell.items.length > 1 && cell.span >= 7) cls.push('multi-repo');
-              if (cell.id === 'socials') cls.push('socials', ...(state.socials.compact ? ['compact'] : []));
-              c.className = cls.join(' ');
-              c.style.gridColumn = `span ${cell.span}`;
+
+        lastStructKey = arrStruct;
+        const stack = document.createElement('div');
+        stack.className = 'px-stack';
+        const r = document.createElement('div');
+        r.className = 'px-row single' + alignCls;
+        r.appendChild(buildArrangeBoard(fullRows, data, curMode, usedKeys));
+        stack.appendChild(r);
+        if (vis) {
+          const vr = document.createElement('div');
+          vr.className = 'px-row visitor' + alignCls;
+          usedKeys.add('arr:visitor');
+          vr.appendChild(mountOrUpdateSlot('arr:visitor', vis.item, data, curMode));
+          stack.appendChild(vr);
+        }
+        el.replaceChildren(stack);
+        pruneSlots(usedKeys);
+        return;
+      }
+
+      // Build deterministic slot descriptors & structural fingerprint
+      const widgetCounters = {};
+      const nextWidgetKey = w => {
+        const n = (widgetCounters[w] = (widgetCounters[w] || 0) + 1);
+        return `s:${w}:${n}`;
+      };
+      const itemSlotKey = (prefix, it, idx) => `${prefix}:${it.localId || it.params?.repo || it.params?.type || it.widget}:${idx}`;
+
+      const rowPlans = rows.map((row, ri) => {
+        if (row.kind === 'single') {
+          const sk = nextWidgetKey(row.item.widget);
+          return { kind: 'single', cls: 'px-row single' + alignCls, sk, item: row.item, fp: `1:${sk}` };
+        }
+        if (row.kind === 'visitor') {
+          const sk = 'v:views';
+          return { kind: 'visitor', cls: 'px-row visitor' + alignCls, sk, item: row.item, fp: `v:${sk}` };
+        }
+        if (row.kind === 'mixed') {
+          const cells = row.cells.map((cell, ci) => {
+            const cls = ['px-cell'];
+            if (alignCls) cls.push('align-left');
+            if (cell.id === 'images' && cell.items.length > 1) cls.push('multi-img');
+            if (cell.id === 'repos' && cell.items.length > 1 && cell.span >= 7) cls.push('multi-repo');
+            if (cell.id === 'socials') cls.push('socials', ...(state.socials.compact ? ['compact'] : []));
+            const items = cell.items.map((it, ii) => ({
+              sk: cell.kind === 'single' ? nextWidgetKey(it.widget) : itemSlotKey(`m:${cell.id}`, it, ii),
+              item: it,
+              href: it.href || '',
+            }));
+            return { cls: cls.join(' '), span: cell.span, items, fp: `${cell.span}:${cls.join('.')}:${items.map(x => x.sk + (x.href ? ':a' : '')).join(',')}` };
+          });
+          return { kind: 'mixed', cls: 'px-row grid12', cells, fp: `m:${cells.map(c => c.fp).join(';')}` };
+        }
+        if (row.kind === 'images') {
+          const items = row.items.map((it, ii) => ({
+            sk: itemSlotKey('im', it, ii),
+            item: it,
+            widthStyle: it.width && String(it.width).endsWith('%') ? it.width : '',
+          }));
+          return { kind: 'images', cls: 'px-row images' + alignCls, items, fp: `im:${items.map(x => x.sk).join(',')}` };
+        }
+        const extra = row.kind === 'socials' ? ` socials${state.socials.compact ? ' compact' : ''}` : ' two';
+        const items = row.items.map((it, ii) => ({
+          sk: itemSlotKey(`r${ri}:${row.kind}`, it, ii),
+          item: it,
+          href: it.href || '',
+        }));
+        return { kind: 'list', cls: 'px-row' + extra + alignCls, items, fp: `l:${extra}:${items.map(x => x.sk + (x.href ? ':a' : '')).join(',')}` };
+      });
+
+      const structKey = 'V|' + alignCls + '|' + rowPlans.map(p => p.fp).join('/');
+
+      // Fast path: identical DOM structure -> morph ONLY changed inline <svg> slots in place (0 blink, 0 reflow!)
+      if (structKey === lastStructKey) {
+        for (const plan of rowPlans) {
+          if (plan.kind === 'single' || plan.kind === 'visitor') {
+            usedKeys.add(plan.sk);
+            mountOrUpdateSlot(plan.sk, plan.item, data, curMode);
+          } else if (plan.kind === 'mixed') {
+            for (const cell of plan.cells) {
               for (const it of cell.items) {
-                const img = makeImgEl(it, data, previewMode);
-                if (it.href) {
-                  const a = document.createElement('a');
-                  a.href = it.href; a.target = '_blank'; a.rel = 'noopener';
-                  a.appendChild(img);
-                  c.appendChild(a);
-                } else {
-                  c.appendChild(img);
+                usedKeys.add(it.sk);
+                const node = mountOrUpdateSlot(it.sk, it.item, data, curMode);
+                if (it.href && node && node.parentElement && node.parentElement.tagName === 'A') {
+                  if (node.parentElement.getAttribute('href') !== it.href) node.parentElement.href = it.href;
                 }
               }
-              r.appendChild(c);
-            }
-          } else if (row.kind === 'visitor') {
-            r.className = 'px-row visitor' + alignCls;
-            r.appendChild(makeImgEl(row.item, data, previewMode));
-          } else if (row.kind === 'images') {
-            r.className = 'px-row images' + alignCls;
-            for (const it of row.items) {
-              const img = makeImgEl(it, data, previewMode);
-              if (it.width && String(it.width).endsWith('%')) img.style.width = it.width;
-              r.appendChild(img);
             }
           } else {
-            const extra = row.kind === 'socials' ? ` socials${state.socials.compact ? ' compact' : ''}` : ' two';
-            r.className = 'px-row' + extra + alignCls;
-            for (const it of row.items) {
-              const img = makeImgEl(it, data, previewMode);
+            for (const it of plan.items) {
+              usedKeys.add(it.sk);
+              const node = mountOrUpdateSlot(it.sk, it.item, data, curMode, it.widthStyle || '');
+              if (it.href && node && node.parentElement && node.parentElement.tagName === 'A') {
+                if (node.parentElement.getAttribute('href') !== it.href) node.parentElement.href = it.href;
+              }
+            }
+          }
+        }
+        pruneSlots(usedKeys);
+        return;
+      }
+
+      // Structural change: mount rows while reusing surviving live slot elements
+      lastStructKey = structKey;
+      const stack = document.createElement('div');
+      stack.className = 'px-stack';
+      for (const plan of rowPlans) {
+        const r = document.createElement('div');
+        r.className = plan.cls;
+        if (plan.kind === 'single' || plan.kind === 'visitor') {
+          usedKeys.add(plan.sk);
+          r.appendChild(mountOrUpdateSlot(plan.sk, plan.item, data, curMode));
+        } else if (plan.kind === 'mixed') {
+          for (const cell of plan.cells) {
+            const c = document.createElement('div');
+            c.className = cell.cls;
+            c.style.gridColumn = `span ${cell.span}`;
+            for (const it of cell.items) {
+              usedKeys.add(it.sk);
+              const node = mountOrUpdateSlot(it.sk, it.item, data, curMode);
               if (it.href) {
                 const a = document.createElement('a');
                 a.href = it.href; a.target = '_blank'; a.rel = 'noopener';
-                a.appendChild(img);
-                r.appendChild(a);
+                a.appendChild(node);
+                c.appendChild(a);
               } else {
-                r.appendChild(img);
+                c.appendChild(node);
               }
             }
+            r.appendChild(c);
           }
-          stack.appendChild(r);
+        } else {
+          for (const it of plan.items) {
+            usedKeys.add(it.sk);
+            const node = mountOrUpdateSlot(it.sk, it.item, data, curMode, it.widthStyle || '');
+            if (it.href) {
+              const a = document.createElement('a');
+              a.href = it.href; a.target = '_blank'; a.rel = 'noopener';
+              a.appendChild(node);
+              r.appendChild(a);
+            } else {
+              r.appendChild(node);
+            }
+          }
         }
-        el.replaceChildren(stack);
-        return;
+        stack.appendChild(r);
       }
-      el.innerHTML = window.marked ? window.marked.parse(md) : miniMarkdown(md);
-      $$('img', el).forEach(img => img.addEventListener('error', () => {
-        const span = document.createElement('span');
-        span.className = 'img-error';
-        span.innerHTML = `<span class="icon" style="font-size:16px">broken_image</span>${esc(img.alt || 'image')} failed to load`;
-        img.replaceWith(span);
-      }, { once: true }));
-    };
-    immediate ? paint() : (previewTimer = setTimeout(paint, isPixel ? 70 : 350));
+      el.replaceChildren(stack);
+      pruneSlots(usedKeys);
+      return;
+    }
+
+    lastStructKey = '';
+    clearAllSlots();
+    el.innerHTML = window.marked ? window.marked.parse(lastMd) : miniMarkdown(lastMd);
+    $$('img', el).forEach(img => img.addEventListener('error', () => {
+      const span = document.createElement('span');
+      span.className = 'img-error';
+      span.innerHTML = `<span class="icon" style="font-size:16px">broken_image</span>${esc(img.alt || 'image')} failed to load`;
+      img.replaceWith(span);
+    }, { once: true }));
+  }
+
+  function renderOutput(immediate) {
+    const isPixel = state.style.renderer !== 'classic';
+    if (immediate) {
+      if (previewRaf) { cancelAnimationFrame(previewRaf); previewRaf = 0; }
+      clearTimeout(previewTimer);
+      runRenderOutput();
+    } else if (isPixel) {
+      // Live 60/120fps rAF coalescing: builds & morphs inline SVGs once per monitor frame
+      if (!previewRaf) {
+        previewRaf = requestAnimationFrame(() => {
+          previewRaf = 0;
+          runRenderOutput();
+        });
+      }
+    } else {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(runRenderOutput, 320);
+    }
   }
 
   function highlight(md) {
@@ -925,7 +1427,7 @@
         state.header.avatarY = 0;
         state.header.avatarZoom = 100;
         syncInputs();
-        renderHero();
+        applyHeroImgStyle($('#avatarInner img'));
         save();
         renderOutput(true);
       });
@@ -1014,9 +1516,13 @@
       updateAvatarUI();
     }
     if (path === 'header.avatarX' || path === 'header.avatarY' || path === 'header.avatarZoom' || path === 'header.avatarFit') {
-      renderHero();
+      applyHeroImgStyle($('#avatarInner img'));
     }
-    if (path === 'username' && (state.images.list || []).some(im => im.source === 'github')) renderImages();
+    if (path === 'username') {
+      if ((state.images.list || []).some(im => im.source === 'github')) renderImages();
+      clearTimeout(viewsTimer);
+      viewsTimer = setTimeout(() => fetchViewsCountOnce(state.username), 600);
+    }
     if (path.startsWith('style.')) { applyTheme(); syncInputs(); }
     if (path.endsWith('.enabled') || path === 'skills.style') updateSectionStates();
     if (path === 'about.text') updateAboutCount();
@@ -1159,7 +1665,7 @@
               </label>
               <label class="pos-row">
                 <span class="pos-lbl">Zoom</span>
-                <input type="range" class="pos-range" min="100" max="250" step="5" data-img-field="zoom" data-fmt="zoom" value="${Math.round(Number(im.zoom) || 100)}" aria-label="Image ${i + 1} zoom">
+                <input type="range" class="pos-range" min="100" max="250" step="1" data-img-field="zoom" data-fmt="zoom" value="${Math.round(Number(im.zoom) || 100)}" aria-label="Image ${i + 1} zoom">
                 <output class="pos-val">${formatRangeVal(im.zoom || 100, 'zoom')}</output>
               </label>
             </div>
@@ -1229,8 +1735,11 @@
       if (el.type === 'range') setRangePct(el);
       save();
       if (el.dataset.imgField === 'url') {
+        const u = el.value.trim();
         const tag = $('.img-tag', hit.card);
-        if (tag) tag.innerHTML = el.value.trim() ? '<span class="icon">cloud_done</span>Live via Vercel' : localImages[hit.item.id] ? '<span class="icon">folder</span>Local file · upload downloaded SVG to ./assets/' : '<span class="icon">image</span>No image yet';
+        if (tag) tag.innerHTML = u ? '<span class="icon">cloud_done</span>Live via Vercel' : localImages[hit.item.id] ? '<span class="icon">folder</span>Local file · upload downloaded SVG to ./assets/' : '<span class="icon">image</span>No image yet';
+        clearTimeout(remoteWarmTimers[hit.item.id]);
+        if (u && /^https:\/\//i.test(u)) remoteWarmTimers[hit.item.id] = setTimeout(() => warmRemoteImage(u), 350);
       }
       renderOutput(el.tagName === 'SELECT');
     };
@@ -1597,6 +2106,7 @@
     ghAvatarDataUri = '';
     const useGhSeed = state.style.fromAvatar && !(state.header.avatarSource === 'custom' && (customAvatarDataUri || (state.header.avatarUrl || '').trim()));
     extractAvatar(p.avatar_url, useGhSeed);
+    fetchViewsCountOnce(p.login, !sameUser);
     save();
     renderOutput(true);
     history.replaceState(null, '', '?u=' + encodeURIComponent(p.login));
@@ -1712,8 +2222,8 @@
       const i = $('#apiBaseInput');
       if (i) i.placeholder = location.origin;
     }
-    $('#copyBtn').addEventListener('click', () => copyText(lastMd, 'Markdown copied to clipboard'));
-    $('#downloadBtn').addEventListener('click', download);
+    $('#copyBtn').addEventListener('click', () => { if (previewRaf) renderOutput(true); copyText(lastMd, 'Markdown copied to clipboard'); });
+    $('#downloadBtn').addEventListener('click', () => { if (previewRaf) renderOutput(true); download(); });
     $('#fab').addEventListener('click', () => $('#preview').scrollIntoView({ behavior: 'smooth' }));
     $('#resetBtn').addEventListener('click', () => {
       if (!confirm('Reset all settings and cached profile?')) return;
@@ -1724,7 +2234,11 @@
     $$('[data-tab]').forEach(b => b.addEventListener('click', () => {
       $$('[data-tab]').forEach(x => x.classList.toggle('selected', x === b));
       $('#ghBox').dataset.view = b.dataset.tab;
-      if (b.dataset.tab === 'code' && arrangeMode) { arrangeMode = false; syncArrangeBtn(); renderOutput(true); }
+      if (b.dataset.tab === 'code') {
+        if (previewRaf) renderOutput(true);
+        syncCodeView();
+        if (arrangeMode) { arrangeMode = false; syncArrangeBtn(); renderOutput(true); }
+      }
     }));
 
     const qp = new URLSearchParams(location.search).get('u');
@@ -1733,6 +2247,10 @@
     if (state.header.avatarSource === 'custom' && (state.header.avatarUrl || '').trim()) {
       loadCustomAvatarUrl(state.header.avatarUrl, false);
     }
+    (state.images.list || []).forEach(im => {
+      if (im.source !== 'github' && (im.url || '').trim()) warmRemoteImage(im.url);
+    });
+    if ((state.username || '').trim()) fetchViewsCountOnce(state.username);
   }
 
   init();

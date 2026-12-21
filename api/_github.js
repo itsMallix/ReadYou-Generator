@@ -463,8 +463,12 @@ function parseKomarevCount(svg) {
   return '';
 }
 
-async function fetchProfileViews(username, { base } = {}) {
+async function fetchProfileViews(username, { base, peek = false } = {}) {
   const key = 'views:' + username.toLowerCase();
+  if (peek) {
+    const cached = cacheGet(key);
+    if (cached) return cached;
+  }
   const params = new URLSearchParams({ username, label: 'views', style: 'flat' });
   const baseNum = Number(base);
   if (Number.isFinite(baseNum) && baseNum > 0 && baseNum < 10_000_000) {
@@ -485,7 +489,7 @@ async function fetchProfileViews(username, { base } = {}) {
   } catch {
     // fallback below
   }
-  return cacheGet(key) || '1+';
+  return cacheGet(key) || '0';
 }
 
 module.exports = {
