@@ -1,5 +1,5 @@
 /* ==========================================================================
-   README You — Material 3 Expressive / Pixel / Caelestia SVG widget renderer
+   READYOU — Material 3 Expressive / Pixel / Caelestia SVG widget renderer
    Universal module: runs in browser (window.Widgets) and Node.js (Vercel API).
    Zero external runtime deps; GitHub-safe SVG (no <script>, no external fonts,
    no external <image href>). Official tech logos are inlined as monochrome
@@ -19,8 +19,9 @@
   const FONT_MONO = "'JetBrains Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace";
 
   const VARIANT_ALIAS = { ts: 'tonalSpot', vb: 'vibrant', ex: 'expressive', fd: 'fidelity', mo: 'monochrome' };
-  const SHAPES = ['cookie', 'hexagon', 'clover', 'flower', 'burst', 'pentagon', 'octagon', 'squircle', 'circle', 'arch', 'gem', 'pill'];
-  const SPIN_SHAPES = new Set(['cookie', 'burst', 'flower', 'clover']);
+  const SHAPES = ['cookie', 'hexagon', 'clover', 'flower', 'burst', 'softburst', 'star4', 'shield', 'leaf', 'droplet', 'bun', 'pentagon', 'octagon', 'squircle', 'circle', 'arch', 'gem', 'pill'];
+  const SPIN_SHAPES = new Set(['cookie', 'burst', 'softburst', 'flower', 'clover', 'star4']);
+  const RANK_STYLE_IDS = new Set(['dial', 'arc', 'liquid', 'impulse', 'capsule', 'matrix', 'crest']);
   const SAFE_PATH_RE = /^M[0-9eE.,+\-\sAaCcHhLlMmQqSsTtVvZz]+$/;
 
   /* ---------------- utilities ---------------- */
@@ -168,12 +169,38 @@
     return `M0,${-r}C${q},${-q} ${q},${-q} ${r},0C${q},${q} ${q},${q} 0,${r}C${-q},${q} ${-q},${q} ${-r},0C${-q},${-q} ${-q},${-q} 0,${-r}Z`;
   }
 
+  function shieldPath(r) {
+    const w = r * 0.9, top = -r * 0.92, mid = r * 0.12, bot = r * 0.96;
+    return `M0,${top.toFixed(1)}C${(w * 0.52).toFixed(1)},${top.toFixed(1)} ${w.toFixed(1)},${(-r * 0.78).toFixed(1)} ${w.toFixed(1)},${(-r * 0.44).toFixed(1)}V${mid.toFixed(1)}C${w.toFixed(1)},${(r * 0.58).toFixed(1)} ${(w * 0.42).toFixed(1)},${(r * 0.86).toFixed(1)} 0,${bot.toFixed(1)}C${(-w * 0.42).toFixed(1)},${(r * 0.86).toFixed(1)} ${(-w).toFixed(1)},${(r * 0.58).toFixed(1)} ${(-w).toFixed(1)},${mid.toFixed(1)}V${(-r * 0.44).toFixed(1)}C${(-w).toFixed(1)},${(-r * 0.78).toFixed(1)} ${(-w * 0.52).toFixed(1)},${top.toFixed(1)} 0,${top.toFixed(1)}Z`;
+  }
+
+  function leafPath(r) {
+    const s = r * 0.92, big = r * 0.88, sm = r * 0.28;
+    return `M${(-s + big).toFixed(1)},${(-s).toFixed(1)}H${(s - sm).toFixed(1)}A${sm.toFixed(1)},${sm.toFixed(1)} 0 0 1 ${s.toFixed(1)},${(-s + sm).toFixed(1)}V${(s - big).toFixed(1)}A${big.toFixed(1)},${big.toFixed(1)} 0 0 1 ${(s - big).toFixed(1)},${s.toFixed(1)}H${(-s + sm).toFixed(1)}A${sm.toFixed(1)},${sm.toFixed(1)} 0 0 1 ${(-s).toFixed(1)},${(s - sm).toFixed(1)}V${(-s + big).toFixed(1)}A${big.toFixed(1)},${big.toFixed(1)} 0 0 1 ${(-s + big).toFixed(1)},${(-s).toFixed(1)}Z`;
+  }
+
+  function dropletPath(r) {
+    const w = r * 0.88, top = -r * 0.98, bot = r * 0.94, cy = r * 0.14;
+    return `M0,${top.toFixed(1)}C${(w * 0.28).toFixed(1)},${(-r * 0.62).toFixed(1)} ${w.toFixed(1)},${(-r * 0.28).toFixed(1)} ${w.toFixed(1)},${cy.toFixed(1)}A${w.toFixed(1)},${(bot - cy).toFixed(1)} 0 0 1 0,${bot.toFixed(1)}A${w.toFixed(1)},${(bot - cy).toFixed(1)} 0 0 1 ${(-w).toFixed(1)},${cy.toFixed(1)}C${(-w).toFixed(1)},${(-r * 0.28).toFixed(1)} ${(-w * 0.28).toFixed(1)},${(-r * 0.62).toFixed(1)} 0,${top.toFixed(1)}Z`;
+  }
+
+  function bunPath(r) {
+    const w = r * 0.94, h = r * 0.92, notch = r * 0.72, rr = r * 0.44;
+    return `M${(-w + rr).toFixed(1)},${(-h).toFixed(1)}H${(w - rr).toFixed(1)}A${rr.toFixed(1)},${rr.toFixed(1)} 0 0 1 ${w.toFixed(1)},${(-h + rr).toFixed(1)}C${w.toFixed(1)},${(-r * 0.14).toFixed(1)} ${notch.toFixed(1)},${(-r * 0.06).toFixed(1)} ${notch.toFixed(1)},0C${notch.toFixed(1)},${(r * 0.06).toFixed(1)} ${w.toFixed(1)},${(r * 0.14).toFixed(1)} ${w.toFixed(1)},${(h - rr).toFixed(1)}A${rr.toFixed(1)},${rr.toFixed(1)} 0 0 1 ${(w - rr).toFixed(1)},${h.toFixed(1)}H${(-w + rr).toFixed(1)}A${rr.toFixed(1)},${rr.toFixed(1)} 0 0 1 ${(-w).toFixed(1)},${(h - rr).toFixed(1)}C${(-w).toFixed(1)},${(r * 0.14).toFixed(1)} ${(-notch).toFixed(1)},${(r * 0.06).toFixed(1)} ${(-notch).toFixed(1)},0C${(-notch).toFixed(1)},${(-r * 0.06).toFixed(1)} ${(-w).toFixed(1)},${(-r * 0.14).toFixed(1)} ${(-w).toFixed(1)},${(-h + rr).toFixed(1)}A${rr.toFixed(1)},${rr.toFixed(1)} 0 0 1 ${(-w + rr).toFixed(1)},${(-h).toFixed(1)}Z`;
+  }
+
   function shapePath(shape, r) {
     switch (shape) {
       case 'cookie': return cookiePath(r, 10, 0.085);
       case 'burst': return cookiePath(r, 14, 0.065);
+      case 'softburst': return cookiePath(r, 8, 0.125, null, Math.PI / 8);
+      case 'star4': return cookiePath(r, 4, 0.22, null, 0);
       case 'clover': return cookiePath(r, 4, 0.16, null, Math.PI / 4);
       case 'flower': return cookiePath(r, 6, 0.125);
+      case 'shield': return shieldPath(r);
+      case 'leaf': return leafPath(r);
+      case 'droplet': return dropletPath(r);
+      case 'bun': return bunPath(r);
       case 'hexagon': return roundedPolyPath(r * 1.03, 6, r * 0.36, 0);
       case 'pentagon': return roundedPolyPath(r * 1.05, 5, r * 0.38, -Math.PI / 2);
       case 'octagon': return roundedPolyPath(r * 1.02, 8, r * 0.28, Math.PI / 8);
@@ -296,6 +323,7 @@
     '8': { w: 17, sw: 3.9, p: ['M8,11.4 C5.1,11.4 3.5,9.7 3.5,7.2 C3.5,4.7 5.3,3.2 8,3.2 C10.7,3.2 12.5,4.7 12.5,7.2 C12.5,9.7 10.9,11.4 8,11.4 Z', 'M8,11.4 C4.8,11.4 3.1,13.3 3.1,16.2 C3.1,19.1 5.1,20.8 8,20.8 C10.9,20.8 12.9,19.1 12.9,16.2 C12.9,13.3 11.2,11.4 8,11.4 Z'] },
     '9': { w: 17, p: ['M4,18.4 C4.9,20.2 6.4,20.8 8.2,20.8 C11.3,20.8 12.9,17.6 12.9,11.6 C12.9,6 10.9,3.2 7.9,3.2 C5,3.2 3.1,5.3 3.1,8.6 C3.1,11.7 5,13.6 7.8,13.6 C10.3,13.6 12.1,12.1 12.7,10'] },
     '.': { w: 7.5, c: [[3.6, 19.8, 2.2]] },
+    ',': { w: 7.5, sw: 3.1, p: ['M4.2,18.8 L2.6,22.2'], c: [[3.9, 18.8, 1.8]] },
     ':': { w: 7.5, c: [[3.6, 8.2, 2.2], [3.6, 16.4, 2.2]] },
     '+': { w: 14.5, p: ['M2.8,12 L11.8,12', 'M7.3,7.5 L7.3,16.5'] },
     '-': { w: 13, p: ['M3,12 L10,12'] },
@@ -325,9 +353,11 @@
     '8': ['0110', '1001', '0110', '1001', '1001', '0110'],
     '9': ['0110', '1001', '0111', '0001', '0001', '0110'],
     '.': ['0', '0', '0', '0', '0', '1'],
+    ',': ['0', '0', '0', '0', '1', '1'],
     '+': ['000', '010', '111', '010', '000', '000'],
     '%': ['1001', '0010', '0100', '0100', '1001', '0000'],
     'k': ['100', '101', '110', '110', '101', '101'],
+    'K': ['100', '101', '110', '110', '101', '101'],
     'M': ['10001', '11011', '10101', '10001', '10001', '10001'],
     'd': ['001', '001', '011', '101', '101', '011'],
     'y': ['000', '101', '101', '010', '010', '010'],
@@ -413,6 +443,7 @@
     chevron: '<path d="M9.3 6.3L15 12l-5.7 5.7-1.4-1.4L12.2 12 7.9 7.7z"/>',
     chat: '<path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-5 4V6a2 2 0 0 1 2-2zm3 6v2h10v-2zm0-3v2h7V7z"/>',
     heart: '<path d="M12 20.5l-1.4-1.3C5.4 14.5 2 11.4 2 7.6 2 4.5 4.4 2 7.5 2c1.7 0 3.4.8 4.5 2.1A6 6 0 0 1 16.5 2C19.6 2 22 4.5 22 7.6c0 3.8-3.4 6.9-8.6 11.6z"/>',
+    eye: '<path fill-rule="evenodd" d="M12 5C6.5 5 2.1 8.4 1 12c1.1 3.6 5.5 7 11 7s9.9-3.4 11-7c-1.1-3.6-5.5-7-11-7zm0 11.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/>',
     image: '<path fill-rule="evenodd" d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 2v9.6l3.8-4.2 3.4 4 2.4-2.8L19 16.4V5H5zm3.8 4.4A1.7 1.7 0 1 1 8.8 6a1.7 1.7 0 0 1 0 3.4z"/>',
     calendar: '<path d="M7 2h2v2h6V2h2v2h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2zm-2 7v10h14V9z"/>',
     website: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm7.8 9h-3.1a15 15 0 0 0-1.4-5.7A8 8 0 0 1 19.8 11zM12 4.1c1 1.4 1.9 3.9 2.2 6.9H9.8c.3-3 1.2-5.5 2.2-6.9zM8.7 5.3A15 15 0 0 0 7.3 11H4.2a8 8 0 0 1 4.5-5.7zM4.2 13h3.1a15 15 0 0 0 1.4 5.7A8 8 0 0 1 4.2 13zm7.8 6.9c-1-1.4-1.9-3.9-2.2-6.9h4.4c-.3 3-1.2 5.5-2.2 6.9zm3.3-1.2A15 15 0 0 0 16.7 13h3.1a8 8 0 0 1-4.5 5.7z"/>',
@@ -485,12 +516,12 @@
 
   function computeRank(d) {
     const score = (d.commits || 0) * 1 + (d.stars || 0) * 8 + (d.followers || 0) * 4 + (d.prs || 0) * 10 + (d.repos || 0) * 3 + (d.forks || 0) * 4;
-    if (score >= 4000) return { label: 'S', pct: 0.96 };
-    if (score >= 1600) return { label: 'A+', pct: 0.88 };
-    if (score >= 700) return { label: 'A', pct: 0.78 };
-    if (score >= 300) return { label: 'B+', pct: 0.66 };
-    if (score >= 120) return { label: 'B', pct: 0.54 };
-    return { label: 'C', pct: 0.42 };
+    if (score >= 4000) return { label: 'S', pct: 0.96, tier: 'ELITE', top: 'TOP 2%' };
+    if (score >= 1600) return { label: 'A+', pct: 0.88, tier: 'MASTER', top: 'TOP 8%' };
+    if (score >= 700) return { label: 'A', pct: 0.78, tier: 'PRO', top: 'TOP 18%' };
+    if (score >= 300) return { label: 'B+', pct: 0.66, tier: 'SOLID', top: 'TOP 32%' };
+    if (score >= 120) return { label: 'B', pct: 0.54, tier: 'ACTIVE', top: 'TOP 48%' };
+    return { label: 'C', pct: 0.42, tier: 'RISING', top: 'NEW' };
   }
 
   function themeFrom(opts) {
@@ -604,11 +635,15 @@
       const id = uid(`fh-${handle}-${P.card}`);
       const ax = w - 104, ay = h / 2, ar = 62;
       const avShape = normShape(opts.avatarShape, 'hexagon');
+      const avPar = opts.avatarFit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice';
+      const avBorder = ['ring', 'double', 'none'].includes(opts.avatarBorder) ? opts.avatarBorder : 'ring';
+      const imgW = avShape === 'pill' ? ar * 2.36 : ar * 2;
       parts.push(`<defs><clipPath id="${id}-av">${shapeEl(avShape, ar, '#fff')}</clipPath></defs>`);
       parts.push(`<g transform="translate(${ax},${ay})">`);
-      parts.push(shapeEl(avShape, ar + 4, P.a1, 'opacity="0.9"'));
+      if (avBorder === 'ring') parts.push(shapeEl(avShape, ar + 4, P.a1, 'opacity="0.9"'));
+      else if (avBorder === 'double') parts.push(`<g transform="translate(5,5)">${shapeEl(avShape, ar, P.a1, 'opacity="0.58"')}</g>`);
       parts.push(shapeEl(avShape, ar, P.cardAlt));
-      if (av) parts.push(`<g clip-path="url(#${id}-av)"><image href="${av}" x="${-ar}" y="${-ar}" width="${ar * 2}" height="${ar * 2}" preserveAspectRatio="xMidYMid slice"/></g>`);
+      if (av) parts.push(`<g clip-path="url(#${id}-av)"><image href="${av}" x="${(-imgW / 2).toFixed(1)}" y="${-ar}" width="${imgW.toFixed(1)}" height="${ar * 2}" preserveAspectRatio="${avPar}"/></g>`);
       else parts.push(icon('github', 0, 0, 44, P.a1));
       parts.push('</g>');
     }
@@ -622,20 +657,28 @@
     const handle = '@' + (data.login || 'username');
     const avatar = safeDataUri(data.avatarDataUri);
     const avShape = normShape(opts.avatarShape, 'hexagon');
-    const spin = anim && SPIN_SHAPES.has(avShape) ? ' class="spin-slow"' : '';
+    const avPar = opts.avatarFit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice';
+    const avBorder = ['ring', 'double', 'none'].includes(opts.avatarBorder) ? opts.avatarBorder : 'ring';
+    const spin = anim && avBorder === 'ring' && SPIN_SHAPES.has(avShape) ? ' class="spin-slow"' : '';
     const rawName = opts.name || data.name || data.login || 'username';
     const initial = esc((rawName[0] || 'U').toUpperCase());
 
     if (w <= 360) {
       // Compact vertical centered profile card (Small)
       const ar = 38, acx = w / 2, acy = 60;
+      const imgW = avShape === 'pill' ? ar * 2.36 : ar * 2;
       const name = truncate(rawName, w - 36, 20);
       const pill = pillChip(0, 0, 24, truncate(handle, w - 48, 11), P.c1, P.onC1, 'sparkle');
+      const borderSvg = avBorder === 'ring'
+        ? shapeEl(avShape, ar + 4, P.a1, spin)
+        : avBorder === 'double'
+          ? `<g transform="translate(4,4)">${shapeEl(avShape, ar, P.a1, 'opacity="0.58"')}</g>`
+          : '';
       const parts = [
         `<defs><clipPath id="${id}-av">${shapeEl(avShape, ar, '#fff')}</clipPath>`,
         `<clipPath id="${id}-bg"><rect width="${w}" height="${h}" rx="32"/></clipPath></defs>`,
         `<g clip-path="url(#${id}-bg)"><rect width="${w}" height="${h}" rx="32" fill="${P.card}"/>`,
-        `<g transform="translate(${acx},${acy})">${shapeEl(avShape, ar + 4, P.a1, spin)}${shapeEl(avShape, ar, P.cardAlt)}${avatar ? `<g clip-path="url(#${id}-av)"><image href="${avatar}" x="${-ar}" y="${-ar}" width="${ar * 2}" height="${ar * 2}" preserveAspectRatio="xMidYMid slice"/></g>` : `<text y="11" text-anchor="middle" font-family="${FONT_DISP}" font-size="30" font-weight="800" fill="${P.a1}">${initial}</text>`}</g>`,
+        `<g transform="translate(${acx},${acy})">${borderSvg}${shapeEl(avShape, ar, P.cardAlt)}${avatar ? `<g clip-path="url(#${id}-av)"><image href="${avatar}" x="${(-imgW / 2).toFixed(1)}" y="${-ar}" width="${imgW.toFixed(1)}" height="${ar * 2}" preserveAspectRatio="${avPar}"/></g>` : `<text y="11" text-anchor="middle" font-family="${FONT_DISP}" font-size="30" font-weight="800" fill="${P.a1}">${initial}</text>`}</g>`,
         `<g transform="translate(${acx - 30},${acy - 28})"><circle r="12" fill="${P.card}"/><circle r="9.5" fill="${P.c1}"/>${icon('github', 0, 0, 11, P.a1)}</g>`,
         `<g transform="translate(${((w - pill.w) / 2).toFixed(1)},110)">${pill.svg}</g>`,
         `<text x="${w / 2}" y="158" text-anchor="middle" font-family="${FONT_DISP}" font-size="19" font-weight="800" fill="${P.ink}">${esc(name)}</text>`,
@@ -655,9 +698,15 @@
     const name = truncate(rawName, w - (snug ? 156 : 210), 32);
     const bio = (opts.bio !== undefined && opts.bio !== null ? opts.bio : data.bio || '').trim();
     const ar = snug ? 44 : 56;
+    const imgW = avShape === 'pill' ? ar * 2.36 : ar * 2;
     const acx = snug ? 68 : 88, acy = h / 2;
     const tx = snug ? 134 : 172;
     const bioLines = wrapLines(bio || 'Building things with code & Material You.', w - tx - 24, 13, 2);
+    const borderSvg = avBorder === 'ring'
+      ? shapeEl(avShape, ar + 5, P.a1, spin)
+      : avBorder === 'double'
+        ? `<g transform="translate(5,5)">${shapeEl(avShape, ar, P.a1, 'opacity="0.58"')}</g>`
+        : '';
 
     const parts = [
       `<defs><clipPath id="${id}-av">${shapeEl(avShape, ar, '#fff')}</clipPath>`,
@@ -666,10 +715,10 @@
       `<rect width="${w}" height="${h}" rx="32" fill="${P.card}"/>`,
       `<g transform="translate(${w - 36},28)"><path d="${shapePath('clover', 68)}" fill="${P.c1}" opacity="${P.surface === 'caelestia' ? '0.28' : '0.48'}"/></g>`,
       `<g transform="translate(${acx},${acy})">`,
-      shapeEl(avShape, ar + 5, P.a1, spin),
+      borderSvg,
       shapeEl(avShape, ar, P.cardAlt),
       avatar
-        ? `<g clip-path="url(#${id}-av)"><image href="${avatar}" x="${-ar}" y="${-ar}" width="${ar * 2}" height="${ar * 2}" preserveAspectRatio="xMidYMid slice"/></g>`
+        ? `<g clip-path="url(#${id}-av)"><image href="${avatar}" x="${(-imgW / 2).toFixed(1)}" y="${-ar}" width="${imgW.toFixed(1)}" height="${ar * 2}" preserveAspectRatio="${avPar}"/></g>`
         : `<text y="15" text-anchor="middle" font-family="${FONT_DISP}" font-size="${snug ? 36 : 44}" font-weight="800" fill="${P.a1}">${initial}</text>`,
       '</g>',
       `<g transform="translate(${acx - ar + 12},${acy - ar + 12})"><circle r="14" fill="${P.card}"/><circle r="11.5" fill="${P.c1}"/>${icon('github', 0, 0, 13, P.a1)}</g>`,
@@ -706,11 +755,246 @@
     return parts.join('');
   }
 
+  /** Segmented radial ring (end-4 / illogical-impulse Hyprland widget aesthetic). */
+  function segmentedRing(r, segs, pct, activeCol, trackCol, sw = 4.6) {
+    const lit = Math.max(1, Math.round(clamp(pct, 0.05, 1) * segs));
+    const step = (Math.PI * 2) / segs;
+    const gap = 0.14;
+    const out = [];
+    for (let i = 0; i < segs; i++) {
+      const a0 = -Math.PI / 2 + i * step + gap;
+      const a1 = -Math.PI / 2 + (i + 1) * step - gap;
+      const x0 = r * Math.cos(a0), y0 = r * Math.sin(a0);
+      const x1 = r * Math.cos(a1), y1 = r * Math.sin(a1);
+      out.push(`<path d="M${x0.toFixed(1)},${y0.toFixed(1)}A${r.toFixed(1)},${r.toFixed(1)} 0 0 1 ${x1.toFixed(1)},${y1.toFixed(1)}" fill="none" stroke="${i < lit ? activeCol : trackCol}" stroke-width="${sw}" stroke-linecap="round"/>`);
+    }
+    return out.join('');
+  }
+
+  /** Renders the Rank card in 7 expressive variants (Pixel / Android 16 / Caelestia / Illogical Impulse / Nothing). */
+  function drawRankTile(tw, th, rank, rShape, style, P, anim, dStyle, id, wide = false) {
+    const spin = anim && SPIN_SHAPES.has(rShape) ? ' class="spin-slow"' : '';
+    const pctInt = Math.round(rank.pct * 100);
+    const out = [];
+
+    if (wide) {
+      const cy = th / 2;
+      if (style === 'arc') {
+        const rr = Math.min(40, cy - 18);
+        const dh = rank.label.length > 1 ? rr * 0.56 : rr * 0.68;
+        out.push(`<rect width="${tw.toFixed(1)}" height="${th}" rx="32" fill="${P.card}"/>`);
+        out.push(`<g transform="translate(${26 + rr},${cy + 2})">${arcGauge(rr, 8, rank.pct, P.well, P.a1, 78)}${drawDigits(rank.label, 0, -dh / 2, dh, P.ink, 'center', 4.2, dStyle)}<text y="${(rr + 2).toFixed(1)}" text-anchor="middle" font-family="${FONT_MONO}" font-size="9.5" font-weight="800" fill="${P.a1}">${pctInt}%</text></g>`);
+        const rx = 26 + rr * 2 + 18;
+        out.push(`<g transform="translate(${rx + 8},${cy - 22})">${shapeEl(rShape, 7, P.a1)}</g>`);
+        out.push(`<text x="${rx + 22}" y="${cy - 18}" font-family="${FONT_UI}" font-size="10.5" font-weight="800" letter-spacing="1.4" fill="${P.a1}">RANK</text>`);
+        out.push(`<text x="${rx}" y="${cy + 6}" font-family="${FONT_DISP}" font-size="20" font-weight="800" fill="${P.ink}">${rank.tier}</text>`);
+        out.push(`<text x="${rx}" y="${cy + 24}" font-family="${FONT_UI}" font-size="11" fill="${P.muted}">${rank.top} · GitHub</text>`);
+        return out.join('');
+      }
+      if (style === 'liquid') {
+        const rr = Math.min(44, cy - 14);
+        const liqLvl = 0.28 + rank.pct * 0.50;
+        const dh = rank.label.length > 1 ? rr * 0.58 : rr * 0.72;
+        out.push(`<rect width="${tw.toFixed(1)}" height="${th}" rx="32" fill="${P.card}"/>`);
+        out.push(`<g transform="translate(${24 + rr},${cy})">${liquidShape(rShape, rr, liqLvl, P.cardAlt, P.a1, id + '-wlq', anim)}${drawDigits(rank.label, 0, -dh / 2 + 2, dh, liqLvl >= 0.48 ? P.onA1 : P.ink, 'center', 4.3, dStyle)}</g>`);
+        const rx = 24 + rr * 2 + 16;
+        out.push(`<text x="${rx}" y="${cy - 18}" font-family="${FONT_UI}" font-size="10.5" font-weight="800" letter-spacing="1.4" fill="${P.muted}">RANK · ${pctInt}%</text>`);
+        const tp = pillChip(rx, cy - 10, 24, rank.tier, P.c1, P.onC1, 'sparkle');
+        out.push(tp.svg);
+        out.push(wavyProgress(rx, cy + 26, Math.max(60, tw - rx - 20), rank.pct, P, id + '-wwv', anim, { amp: 2.8, strokeWidth: 2.6, thumb: false }));
+        return out.join('');
+      }
+      if (style === 'impulse') {
+        const rr = Math.min(39, cy - 18);
+        const dh = rank.label.length > 1 ? rr * 0.56 : rr * 0.68;
+        out.push(`<rect x="0.7" y="0.7" width="${(tw - 1.4).toFixed(1)}" height="${th - 1.4}" rx="28" fill="${P.card}" stroke="${P.line}" stroke-width="1.4"/>`);
+        out.push(`<g transform="translate(${24 + rr},${cy})">${segmentedRing(rr, 16, rank.pct, P.a1, P.well, 4.4)}${drawDigits(rank.label, 0, -dh / 2, dh, P.ink, 'center', 4.1, dStyle)}</g>`);
+        const rx = 24 + rr * 2 + 16;
+        out.push(`<circle cx="${rx + 4}" cy="${cy - 22}" r="3.2" fill="${P.a4}"/>`);
+        out.push(`<text x="${rx + 13}" y="${cy - 18}" font-family="${FONT_MONO}" font-size="10.5" font-weight="700" letter-spacing="1" fill="${P.a1}">RANK // ${rank.tier}</text>`);
+        out.push(`<text x="${rx}" y="${cy + 3}" font-family="${FONT_MONO}" font-size="11.5" fill="${P.muted}">${rank.top} (${pctInt}%)</text>`);
+        const segs = 10, bw = Math.min(9.5, (tw - rx - 22 - (segs - 1) * 3.5) / segs);
+        const lit = Math.round(rank.pct * segs);
+        for (let i = 0; i < segs; i++) {
+          out.push(`<rect x="${(rx + i * (bw + 3.5)).toFixed(1)}" y="${cy + 16}" width="${bw.toFixed(1)}" height="10" rx="4" fill="${i < lit ? P.a1 : P.well}"/>`);
+        }
+        return out.join('');
+      }
+      if (style === 'capsule') {
+        out.push(`<defs><clipPath id="${id}-wc"><rect width="${tw.toFixed(1)}" height="${th}" rx="34"/></clipPath></defs>`);
+        out.push(`<g clip-path="url(#${id}-wc)"><rect width="${tw.toFixed(1)}" height="${th}" rx="34" fill="${P.c1}"/>`);
+        out.push(`<g transform="translate(${(tw - 24).toFixed(1)},${cy + 14})">${shapeEl(rShape, 56, P.a1, 'opacity="0.18"')}</g>`);
+        const bw = 82, bh = th - 24;
+        out.push(`<rect x="12" y="12" width="${bw}" height="${bh}" rx="26" fill="${P.a1}"/>`);
+        out.push(drawDigits(rank.label, 12 + bw / 2, cy - 18, 36, P.onA1, 'center', 4.5, dStyle));
+        const rx = 12 + bw + 16;
+        const badge = pillChip(rx, 20, 24, `RANK · ${rank.tier}`, P.card, P.ink, 'sparkle', null, P.a1);
+        out.push(badge.svg);
+        out.push(`<text x="${rx + 2}" y="${cy + 6}" font-family="${FONT_UI}" font-size="12" font-weight="600" fill="${P.onC1}" opacity="0.82">${rank.top} · ${pctInt}% score</text>`);
+        out.push(wavyProgress(rx, th - 26, Math.max(60, tw - rx - 20), rank.pct, P, id + '-cpw', anim, { amp: 3, strokeWidth: 3, thumb: false, color: P.a1, track: P.card }));
+        out.push('</g>');
+        return out.join('');
+      }
+      if (style === 'matrix') {
+        const rr = Math.min(40, cy - 16), cx = 24 + rr;
+        out.push(`<rect x="0.7" y="0.7" width="${(tw - 1.4).toFixed(1)}" height="${th - 1.4}" rx="32" fill="${P.card}" stroke="${P.line}" stroke-width="1.2"/>`);
+        const dots = 20, lit = Math.round(rank.pct * dots);
+        for (let i = 0; i < dots; i++) {
+          const a = -Math.PI / 2 + (i / dots) * Math.PI * 2;
+          out.push(`<circle cx="${(cx + rr * Math.cos(a)).toFixed(1)}" cy="${(cy + rr * Math.sin(a)).toFixed(1)}" r="${i < lit ? 3.2 : 1.9}" fill="${i < lit ? P.a1 : P.line}"/>`);
+        }
+        const dh = rank.label.length > 1 ? 20 : 25;
+        out.push(drawDigits(rank.label, cx, cy - dh / 2, dh, P.ink, 'center', 4.1, 'dots'));
+        const rx = cx + rr + 18;
+        out.push(`<text x="${rx}" y="${cy - 18}" font-family="${FONT_MONO}" font-size="10.5" font-weight="700" letter-spacing="1.2" fill="${P.a1}">RANK // ${rank.top}</text>`);
+        out.push(drawDigits(`${pctInt}%`, rx, cy - 8, 22, P.ink, 'left', 4.0, 'dots'));
+        const rowDots = 10, rowLit = Math.round(rank.pct * rowDots);
+        for (let i = 0; i < rowDots; i++) {
+          out.push(`<circle cx="${(rx + 4 + i * 11).toFixed(1)}" cy="${cy + 26}" r="${i < rowLit ? 3.5 : 2.1}" fill="${i < rowLit ? P.a4 : P.line}"/>`);
+        }
+        return out.join('');
+      }
+      if (style === 'crest') {
+        const rr = Math.min(40, cy - 16), cx = 28 + rr;
+        const dh = rank.label.length > 1 ? rr * 0.56 : rr * 0.68;
+        out.push(`<rect width="${tw.toFixed(1)}" height="${th}" rx="32" fill="${P.card}"/>`);
+        out.push(`<g transform="translate(${cx},${cy})">${shapeEl(rShape, rr + 6, P.c1)}<g transform="translate(4,4)">${shapeEl(rShape, rr, P.a3, 'opacity="0.45"')}</g>${shapeEl(rShape, rr, P.a1)}${drawDigits(rank.label, 0, -dh / 2, dh, P.onA1, 'center', 4.4, dStyle)}</g>`);
+        out.push(`<g transform="translate(${cx + rr + 2},${cy - rr + 4})"><path d="${sparklePath(7)}" fill="${P.a4}"/></g>`);
+        const rx = cx + rr + 18;
+        out.push(`<text x="${rx}" y="${cy - 18}" font-family="${FONT_UI}" font-size="10.5" font-weight="800" letter-spacing="1.4" fill="${P.muted}">RANK BADGE</text>`);
+        out.push(`<text x="${rx}" y="${cy + 5}" font-family="${FONT_DISP}" font-size="21" font-weight="800" fill="${P.ink}">${rank.tier}</text>`);
+        const pChip = pillChip(rx, cy + 14, 24, `${pctInt}% · ${rank.top}`, P.c1, P.onC1);
+        out.push(pChip.svg);
+        return out.join('');
+      }
+      // Default 'dial' wide
+      const rr = Math.min(48, cy - 16);
+      out.push(`<rect width="${tw.toFixed(1)}" height="${th}" rx="32" fill="${P.card}"/>`);
+      out.push(`<g transform="translate(${24 + rr},${cy})">${shapeEl(rShape, rr, P.a1, spin)}${drawDigits(rank.label, 0, -rr * 0.34, rr * 0.72, P.onA1, 'center', 4.5, dStyle)}</g>`);
+      const rx = 24 + rr * 2 + 18;
+      out.push(`<text x="${rx}" y="${cy - 8}" font-family="${FONT_UI}" font-size="11" font-weight="800" letter-spacing="1.4" fill="${P.a1}">RANK</text>`);
+      out.push(`<text x="${rx}" y="${cy + 10}" font-family="${FONT_UI}" font-size="12" fill="${P.muted}">GitHub score</text>`);
+      out.push(`<rect x="${rx}" y="${cy + 20}" width="72" height="7" rx="3.5" fill="${P.cardAlt}"/>`);
+      out.push(`<rect x="${rx}" y="${cy + 20}" width="${(72 * rank.pct).toFixed(1)}" height="7" rx="3.5" fill="${P.a1}"/>`);
+      return out.join('');
+    }
+
+    // Compact (Small & Normal) tile: tw x th
+    const cx = tw / 2, cy = th / 2;
+    const dialR = Math.min(tw / 2 - 2, th / 2 - 2, 66);
+
+    if (style === 'arc') {
+      const rr = Math.min(tw / 2 - 20, th / 2 - 22, 46);
+      const dh = rank.label.length > 1 ? rr * 0.56 : rr * 0.72;
+      out.push(`<rect width="${tw.toFixed(1)}" height="${th}" rx="32" fill="${P.card}"/>`);
+      out.push(`<g transform="translate(${cx.toFixed(1)},${(cy - 2).toFixed(1)})">`);
+      out.push(shapeEl(rShape, rr * 0.74, P.c1, 'opacity="0.45"'));
+      out.push(arcGauge(rr, 8.5, rank.pct, P.well, P.a1, 78));
+      out.push(drawDigits(rank.label, 0, -dh / 2, dh, P.ink, 'center', 4.3, dStyle));
+      out.push('</g>');
+      const pw = Math.min(tw - 28, 74);
+      out.push(`<rect x="${(cx - pw / 2).toFixed(1)}" y="${th - 30}" width="${pw}" height="20" rx="10" fill="${P.c1}"/>`);
+      out.push(`<text x="${cx.toFixed(1)}" y="${th - 16.5}" text-anchor="middle" font-family="${FONT_MONO}" font-size="9.5" font-weight="800" letter-spacing="1" fill="${P.onC1}">RANK ${pctInt}%</text>`);
+      return out.join('');
+    }
+
+    if (style === 'liquid') {
+      const rr = Math.min(tw / 2 - 16, th / 2 - 16, 50);
+      const liqLvl = 0.28 + rank.pct * 0.50;
+      const dh = rank.label.length > 1 ? rr * 0.58 : rr * 0.72;
+      out.push(`<rect width="${tw.toFixed(1)}" height="${th}" rx="32" fill="${P.card}"/>`);
+      out.push(`<g transform="translate(${cx.toFixed(1)},${(cy + 4).toFixed(1)})">`);
+      out.push(liquidShape(rShape, rr, liqLvl, P.cardAlt, P.a1, id + '-rlq', anim));
+      out.push(drawDigits(rank.label, 0, -dh / 2 + 2, dh, liqLvl >= 0.48 ? P.onA1 : P.ink, 'center', 4.3, dStyle));
+      out.push('</g>');
+      out.push(`<g transform="translate(${(tw - 30).toFixed(1)},22)"><rect x="-24" y="-11" width="48" height="22" rx="11" fill="${P.card}"/><rect x="-22" y="-9" width="44" height="18" rx="9" fill="${P.c3}"/><text y="3.5" text-anchor="middle" font-family="${FONT_MONO}" font-size="9" font-weight="800" letter-spacing="0.8" fill="${P.onC3}">RANK</text></g>`);
+      return out.join('');
+    }
+
+    if (style === 'impulse') {
+      const rr = Math.min(tw / 2 - 22, th / 2 - 30, 36);
+      const dh = rank.label.length > 1 ? rr * 0.58 : rr * 0.74;
+      out.push(`<rect x="0.7" y="0.7" width="${(tw - 1.4).toFixed(1)}" height="${th - 1.4}" rx="28" fill="${P.card}" stroke="${P.line}" stroke-width="1.4"/>`);
+      out.push(`<circle cx="18" cy="20" r="3" fill="${P.a4}"/>`);
+      out.push(`<text x="26" y="23.5" font-family="${FONT_MONO}" font-size="9.5" font-weight="700" letter-spacing="1" fill="${P.muted}">RANK</text>`);
+      out.push(`<g transform="translate(${(tw - 22).toFixed(1)},20)">${shapeEl(rShape, 9, P.c1)}${icon('sparkle', 0, 0, 9, P.a1)}</g>`);
+      out.push(`<g transform="translate(${cx.toFixed(1)},${(cy + 3).toFixed(1)})">${segmentedRing(rr, 16, rank.pct, P.a1, P.well, 4.4)}${drawDigits(rank.label, 0, -dh / 2, dh, P.ink, 'center', 4.2, dStyle)}</g>`);
+      out.push(`<text x="${cx.toFixed(1)}" y="${th - 11}" text-anchor="middle" font-family="${FONT_MONO}" font-size="9" font-weight="700" letter-spacing="0.9" fill="${P.a1}">${rank.tier} · ${pctInt}%</text>`);
+      return out.join('');
+    }
+
+    if (style === 'capsule') {
+      out.push(`<defs><clipPath id="${id}-cp"><rect width="${tw.toFixed(1)}" height="${th}" rx="34"/></clipPath></defs>`);
+      out.push(`<g clip-path="url(#${id}-cp)"><rect width="${tw.toFixed(1)}" height="${th}" rx="34" fill="${P.c1}"/>`);
+      out.push(`<g transform="translate(${(tw - 18).toFixed(1)},24)">${shapeEl(rShape, 48, P.a1, 'opacity="0.22"')}</g>`);
+      const topTag = pillChip(14, 14, 22, 'RANK', P.a1, P.onA1);
+      out.push(topTag.svg);
+      const dh = tw < 145 ? 36 : 42;
+      out.push(drawDigits(rank.label, 18, 46, dh, P.onC1, 'left', 4.6, dStyle));
+      out.push(`<text x="${(tw - 16).toFixed(1)}" y="${th - 32}" text-anchor="end" font-family="${FONT_UI}" font-size="9.5" font-weight="800" letter-spacing="1" fill="${P.onC1}" opacity="0.78">${rank.tier}</text>`);
+      out.push(wavyProgress(16, th - 16, tw - 32, rank.pct, P, id + '-cpw', anim, { amp: 2.8, strokeWidth: 2.8, thumb: false, color: P.a1, track: P.card }));
+      out.push('</g>');
+      return out.join('');
+    }
+
+    if (style === 'matrix') {
+      const rr = Math.min(tw / 2 - 20, th / 2 - 24, 44);
+      out.push(`<rect x="0.7" y="0.7" width="${(tw - 1.4).toFixed(1)}" height="${th - 1.4}" rx="32" fill="${P.card}" stroke="${P.line}" stroke-width="1.2"/>`);
+      const dots = 20, lit = Math.round(rank.pct * dots);
+      for (let i = 0; i < dots; i++) {
+        const a = -Math.PI / 2 + (i / dots) * Math.PI * 2;
+        out.push(`<circle cx="${(cx + rr * Math.cos(a)).toFixed(1)}" cy="${(cy - 4 + rr * Math.sin(a)).toFixed(1)}" r="${i < lit ? 3.1 : 1.8}" fill="${i < lit ? P.a1 : P.line}"/>`);
+      }
+      out.push(`<g transform="translate(${cx.toFixed(1)},${(cy - 4 - rr).toFixed(1)})">${shapeEl(rShape, 4.5, P.a4)}</g>`);
+      const dh = rank.label.length > 1 ? 22 : 28;
+      out.push(drawDigits(rank.label, cx, cy - 4 - dh / 2, dh, P.ink, 'center', 4.1, 'dots'));
+      out.push(`<text x="${cx.toFixed(1)}" y="${th - 13}" text-anchor="middle" font-family="${FONT_MONO}" font-size="9" font-weight="700" letter-spacing="1.2" fill="${P.a1}">RANK·${pctInt}%</text>`);
+      return out.join('');
+    }
+
+    if (style === 'crest') {
+      const rr = Math.min(tw / 2 - 22, th / 2 - 24, 44);
+      out.push(`<rect width="${tw.toFixed(1)}" height="${th}" rx="32" fill="${P.card}"/>`);
+      out.push(`<g transform="translate(${cx.toFixed(1)},${(cy - 8).toFixed(1)})">`);
+      out.push(shapeEl(rShape, rr + 6, P.c1));
+      out.push(`<g transform="translate(4,4)">${shapeEl(rShape, rr, P.a3, 'opacity="0.45"')}</g>`);
+      out.push(shapeEl(rShape, rr, P.a1));
+      const dh = rank.label.length > 1 ? rr * 0.56 : rr * 0.72;
+      out.push(drawDigits(rank.label, 0, -dh / 2, dh, P.onA1, 'center', 4.4, dStyle));
+      out.push('</g>');
+      out.push(`<g transform="translate(${(cx + rr + 2).toFixed(1)},${(cy - rr - 4).toFixed(1)})"><path d="${sparklePath(7)}" fill="${P.a4}"/></g>`);
+      out.push(`<g transform="translate(${(cx - rr - 4).toFixed(1)},${(cy + rr - 14).toFixed(1)})"><path d="${sparklePath(5)}" fill="${P.a3}"/></g>`);
+      const pw = Math.min(tw - 20, 88);
+      out.push(`<rect x="${(cx - pw / 2).toFixed(1)}" y="${th - 30}" width="${pw}" height="22" rx="11" fill="${P.cardAlt}" stroke="${P.card}" stroke-width="2.5"/>`);
+      out.push(`<text x="${cx.toFixed(1)}" y="${th - 15.5}" text-anchor="middle" font-family="${FONT_UI}" font-size="9" font-weight="800" letter-spacing="1.1" fill="${P.ink}">RANK · ${rank.tier}</text>`);
+      return out.join('');
+    }
+
+    // Default 'dial' (Pixel Clock)
+    out.push(`<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)})">`);
+    out.push(shapeEl(rShape, dialR, P.a1, spin));
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+      const r1 = dialR * (i % 3 === 0 ? 0.72 : 0.77), r2 = dialR * 0.84;
+      out.push(`<line x1="${(r1 * Math.cos(a)).toFixed(1)}" y1="${(r1 * Math.sin(a)).toFixed(1)}" x2="${(r2 * Math.cos(a)).toFixed(1)}" y2="${(r2 * Math.sin(a)).toFixed(1)}" stroke="${P.onA1}" stroke-width="${i % 3 === 0 ? 2.2 : 1.3}" stroke-linecap="round" opacity="0.4"/>`);
+    }
+    out.push(`<text y="${(-dialR * 0.34).toFixed(1)}" text-anchor="middle" font-family="${FONT_UI}" font-size="${dialR < 58 ? 9 : 10}" font-weight="700" letter-spacing="1.5" fill="${P.onA1}" opacity="0.72">RANK</text>`);
+    out.push(drawDigits(rank.label, 0, -dialR * 0.22, dialR * 0.62, P.onA1, 'center', 4.5, dStyle));
+    out.push(`<rect x="${(-dialR * 0.34).toFixed(1)}" y="${(dialR * 0.5).toFixed(1)}" width="${(dialR * 0.68).toFixed(1)}" height="7" rx="3.5" fill="${P.onA1}" opacity="0.16"/>`);
+    out.push(`<rect x="${(-dialR * 0.34).toFixed(1)}" y="${(dialR * 0.5).toFixed(1)}" width="${(dialR * 0.68 * rank.pct).toFixed(1)}" height="7" rx="3.5" fill="${P.onA1}" opacity="0.72"/>`);
+    out.push('</g>');
+    return out.join('');
+  }
+
   /** Rank + Stars + Commits/Forks trio (adapts across Small, Normal, and Wide strip). */
   function blockHeroSide(w, h, data, opts, P, anim, dStyle) {
     const rank = computeRank(data);
     const rShape = normShape(opts.rankShape, 'cookie');
-    const spin = anim && SPIN_SHAPES.has(rShape) ? ' class="spin-slow"' : '';
+    const rStyle = RANK_STYLE_IDS.has(opts.rankStyle) ? opts.rankStyle : 'dial';
+    const id = uid(`sd-${data.login}-${w}-${rStyle}-${rShape}-${P.card}`);
+    const effDigits = rStyle === 'matrix' ? 'dots' : dStyle;
+    const tileStroke = (rStyle === 'impulse' || rStyle === 'matrix') ? ` stroke="${P.line}" stroke-width="1.3"` : '';
+    const tileRx = rStyle === 'impulse' ? 28 : 32;
     const starStr = num(data.stars);
     const hasCommits = data.hasGraph;
     const pillVal = num(hasCommits ? data.commits : data.forks);
@@ -724,24 +1008,17 @@
       const tw = (w - gap * 2) / 3;
       const cy = h / 2;
       // 1) Rank wide card
-      out.push(`<rect width="${tw.toFixed(1)}" height="${h}" rx="32" fill="${P.card}"/>`);
-      const rr = Math.min(48, cy - 16);
-      out.push(`<g transform="translate(${24 + rr},${cy})">${shapeEl(rShape, rr, P.a1, spin)}${drawDigits(rank.label, 0, -rr * 0.34, rr * 0.72, P.onA1, 'center', 4.5, dStyle)}</g>`);
-      const rx = 24 + rr * 2 + 18;
-      out.push(`<text x="${rx}" y="${cy - 8}" font-family="${FONT_UI}" font-size="11" font-weight="800" letter-spacing="1.4" fill="${P.a1}">RANK</text>`);
-      out.push(`<text x="${rx}" y="${cy + 10}" font-family="${FONT_UI}" font-size="12" fill="${P.muted}">GitHub score</text>`);
-      out.push(`<rect x="${rx}" y="${cy + 20}" width="72" height="7" rx="3.5" fill="${P.cardAlt}"/>`);
-      out.push(`<rect x="${rx}" y="${cy + 20}" width="${(72 * rank.pct).toFixed(1)}" height="7" rx="3.5" fill="${P.a1}"/>`);
+      out.push(drawRankTile(tw, h, rank, rShape, rStyle, P, anim, dStyle, id, true));
       // 2) Stars wide card
-      out.push(`<g transform="translate(${(tw + gap).toFixed(1)},0)"><rect width="${tw.toFixed(1)}" height="${h}" rx="32" fill="${P.card}"/>`);
+      out.push(`<g transform="translate(${(tw + gap).toFixed(1)},0)"><rect x="0.7" y="0.7" width="${(tw - 1.4).toFixed(1)}" height="${h - 1.4}" rx="${tileRx}" fill="${P.card}"${tileStroke}/>`);
       out.push(`<g transform="translate(52,${cy})">${shapeEl('clover', 26, P.a4)}${icon('star', 0, 0, 22, P.onA4)}</g>`);
-      out.push(drawDigits(starStr, 96, cy - 22, 34, P.ink, 'left', 4.4, dStyle));
-      out.push(`<text x="96" y="${cy + 26}" font-family="${FONT_UI}" font-size="11" font-weight="800" letter-spacing="1.4" fill="${P.muted}">TOTAL STARS</text></g>`);
+      out.push(drawDigits(starStr, 96, cy - 22, 34, P.ink, 'left', 4.4, effDigits));
+      out.push(`<text x="96" y="${cy + 26}" font-family="${rStyle === 'impulse' || rStyle === 'matrix' ? FONT_MONO : FONT_UI}" font-size="11" font-weight="800" letter-spacing="1.4" fill="${P.muted}">TOTAL STARS</text></g>`);
       // 3) Commits/Forks wide pill
-      out.push(`<g transform="translate(${((tw + gap) * 2).toFixed(1)},0)"><rect width="${tw.toFixed(1)}" height="${h}" rx="${Math.min(h / 2, 48)}" fill="${P.card}"/>`);
+      out.push(`<g transform="translate(${((tw + gap) * 2).toFixed(1)},0)"><rect x="0.7" y="0.7" width="${(tw - 1.4).toFixed(1)}" height="${h - 1.4}" rx="${Math.min(h / 2, 48)}" fill="${P.card}"${tileStroke}/>`);
       out.push(`<g transform="translate(52,${cy})"><circle r="26" fill="${P.a3}"/>${icon(hasCommits ? 'commit' : 'fork', 0, 0, 22, P.onA3)}</g>`);
-      out.push(drawDigits(pillVal, 96, cy - 22, 34, P.ink, 'left', 4.3, dStyle));
-      out.push(`<text x="96" y="${cy + 26}" font-family="${FONT_UI}" font-size="11" font-weight="800" letter-spacing="1.3" fill="${P.a3}">${pillLabel} · ${pillSub.toUpperCase()}</text></g>`);
+      out.push(drawDigits(pillVal, 96, cy - 22, 34, P.ink, 'left', 4.3, effDigits));
+      out.push(`<text x="96" y="${cy + 26}" font-family="${rStyle === 'impulse' || rStyle === 'matrix' ? FONT_MONO : FONT_UI}" font-size="11" font-weight="800" letter-spacing="1.3" fill="${P.a3}">${pillLabel} · ${pillSub.toUpperCase()}</text></g>`);
       return out.join('');
     }
 
@@ -749,41 +1026,29 @@
     const botH = Math.min(76, Math.max(66, Math.round(h * 0.33)));
     const topH = h - botH - gap;
     const cellW = (w - gap) / 2;
-    const dialR = Math.min(cellW / 2 - 2, topH / 2 - 2, 66);
 
-    // 1) Rank dial
-    out.push(`<g transform="translate(${(cellW / 2).toFixed(1)},${(topH / 2).toFixed(1)})">`);
-    out.push(shapeEl(rShape, dialR, P.a1, spin));
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
-      const r1 = dialR * (i % 3 === 0 ? 0.72 : 0.77), r2 = dialR * 0.84;
-      out.push(`<line x1="${(r1 * Math.cos(a)).toFixed(1)}" y1="${(r1 * Math.sin(a)).toFixed(1)}" x2="${(r2 * Math.cos(a)).toFixed(1)}" y2="${(r2 * Math.sin(a)).toFixed(1)}" stroke="${P.onA1}" stroke-width="${i % 3 === 0 ? 2.2 : 1.3}" stroke-linecap="round" opacity="0.4"/>`);
-    }
-    out.push(`<text y="${(-dialR * 0.34).toFixed(1)}" text-anchor="middle" font-family="${FONT_UI}" font-size="${dialR < 58 ? 9 : 10}" font-weight="700" letter-spacing="1.5" fill="${P.onA1}" opacity="0.72">RANK</text>`);
-    out.push(drawDigits(rank.label, 0, -dialR * 0.22, dialR * 0.62, P.onA1, 'center', 4.5, dStyle));
-    out.push(`<rect x="${(-dialR * 0.34).toFixed(1)}" y="${(dialR * 0.5).toFixed(1)}" width="${(dialR * 0.68).toFixed(1)}" height="7" rx="3.5" fill="${P.onA1}" opacity="0.16"/>`);
-    out.push(`<rect x="${(-dialR * 0.34).toFixed(1)}" y="${(dialR * 0.5).toFixed(1)}" width="${(dialR * 0.68 * rank.pct).toFixed(1)}" height="7" rx="3.5" fill="${P.onA1}" opacity="0.72"/>`);
-    out.push('</g>');
+    // 1) Rank tile (7 selectable variants)
+    out.push(drawRankTile(cellW, topH, rank, rShape, rStyle, P, anim, dStyle, id, false));
 
     // 2) Stars squircle
     const sdh = starStr.length > 3 ? 28 : cellW < 140 ? 32 : 38;
     out.push(`<g transform="translate(${(cellW + gap).toFixed(1)},0)">`);
-    out.push(`<rect width="${cellW.toFixed(1)}" height="${topH}" rx="32" fill="${P.card}"/>`);
+    out.push(`<rect x="0.7" y="0.7" width="${(cellW - 1.4).toFixed(1)}" height="${topH - 1.4}" rx="${tileRx}" fill="${P.card}"${tileStroke}/>`);
     out.push(`<g transform="translate(${(cellW - 30).toFixed(1)},32)">${shapeEl('clover', 18, P.a4)}${icon('star', 0, 0, 16, P.onA4)}</g>`);
-    out.push(drawDigits(starStr, 18, topH * 0.4, sdh, P.ink, 'left', 4.4, dStyle));
-    out.push(`<text x="18" y="${topH - 22}" font-family="${FONT_UI}" font-size="10.5" font-weight="700" letter-spacing="1.4" fill="${P.muted}">STARS</text>`);
+    out.push(drawDigits(starStr, 18, topH * 0.4, sdh, P.ink, 'left', 4.4, effDigits));
+    out.push(`<text x="18" y="${topH - 22}" font-family="${rStyle === 'impulse' || rStyle === 'matrix' ? FONT_MONO : FONT_UI}" font-size="10.5" font-weight="700" letter-spacing="1.4" fill="${P.muted}">STARS</text>`);
     out.push('</g>');
 
     // 3) Bottom pill
     const dh = pillVal.length > 4 || w < 290 ? 26 : 32;
     const py = topH + gap, pcy = botH / 2;
     out.push(`<g transform="translate(0,${py})">`);
-    out.push(`<rect width="${w}" height="${botH}" rx="${botH / 2}" fill="${P.card}"/>`);
+    out.push(`<rect x="0.7" y="0.7" width="${w - 1.4}" height="${botH - 1.4}" rx="${botH / 2}" fill="${P.card}"${tileStroke}/>`);
     out.push(`<g transform="translate(${pcy + 2},${pcy})"><circle r="${pcy - 13}" fill="${P.a3}"/>${icon(hasCommits ? 'commit' : 'fork', 0, 0, 20, P.onA3)}</g>`);
     const px = pcy * 2 + 2;
-    out.push(drawDigits(pillVal, px, pcy - dh / 2, dh, P.ink, 'left', 4.3, dStyle));
-    const vx = px + digitsWidth(pillVal, dh, dStyle) + 10;
-    out.push(`<text x="${vx.toFixed(1)}" y="${pcy - 2}" font-family="${FONT_UI}" font-size="10.5" font-weight="800" letter-spacing="1.2" fill="${P.a3}">${pillLabel}</text>`);
+    out.push(drawDigits(pillVal, px, pcy - dh / 2, dh, P.ink, 'left', 4.3, effDigits));
+    const vx = px + digitsWidth(pillVal, dh, effDigits) + 10;
+    out.push(`<text x="${vx.toFixed(1)}" y="${pcy - 2}" font-family="${rStyle === 'impulse' || rStyle === 'matrix' ? FONT_MONO : FONT_UI}" font-size="10.5" font-weight="800" letter-spacing="1.2" fill="${P.a3}">${pillLabel}</text>`);
     out.push(`<text x="${vx.toFixed(1)}" y="${pcy + 14}" font-family="${FONT_UI}" font-size="10.5" fill="${P.muted}">${pillSub}</text>`);
     if (w >= 290) out.push(`<g transform="translate(${w - 30},${pcy})"><path d="${sparklePath(9)}" fill="${P.a1}" opacity="0.78"/></g>`);
     out.push('</g>');
@@ -1703,21 +1968,65 @@
     return wrapSvg(w, h, label, body, { anim, P });
   }
 
+  /** Material 3 Expressive Profile Views capsule (shared pill style with Footer). */
+  function renderViews(count, opts = {}) {
+    const { P, anim, digits } = themeFrom(opts);
+    const label = truncate(stripMd(opts.label || 'Profile views') || 'Profile views', 180, 12.5);
+    const rawCount = String(count == null || count === '' ? '1+' : count).trim();
+    const canDrawDigits = /^[0-9.,+kKmM ]+$/.test(rawCount);
+    const shape = normShape(opts.shape, 'cookie');
+    const spin = anim && SPIN_SHAPES.has(shape) ? ' class="spin-slow"' : '';
+    const h = 46;
+    const labelW = Math.round(measure(label, 12.5));
+    const numH = 14;
+    const numW = canDrawDigits ? Math.round(digitsWidth(rawCount, numH, digits)) : Math.round(measure(rawCount, 12.5));
+    const pillPadL = 22, pillPadR = 12;
+    const countPillW = Math.max(46, pillPadL + numW + pillPadR);
+    const leftBadgeCx = 23;
+    const labelX = 46;
+    const countPillX = labelX + labelW + 12;
+    const w = countPillX + countPillW + 8;
+
+    const parts = [
+      `<rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="${(h - 2) / 2}" fill="${P.card}" stroke="${P.line}" stroke-width="1.5"/>`,
+      `<g transform="translate(${leftBadgeCx},${h / 2})">${shapeEl(shape, 14, P.a1, spin)}${icon('eye', 0, 0, 14.5, P.onA1)}</g>`,
+      `<text x="${labelX}" y="${h / 2 + 4.3}" font-family="${FONT_UI}" font-size="12.5" font-weight="700" fill="${P.ink}">${esc(label)}</text>`,
+      `<g transform="translate(${countPillX},8)">`,
+      `<rect width="${countPillW}" height="30" rx="15" fill="${P.c1}"/>`,
+      `<circle cx="11.5" cy="15" r="3.4" fill="${P.a4}"/>`,
+      canDrawDigits
+        ? drawDigits(rawCount, pillPadL, 8, numH, P.onC1, 'left', 4.1, digits)
+        : `<text x="${pillPadL}" y="19.3" font-family="${FONT_MONO}" font-size="12.5" font-weight="700" fill="${P.onC1}">${esc(rawCount)}</text>`,
+      '</g>',
+    ];
+    return wrapSvg(w, h, `${label}: ${rawCount}`, parts.join(''), { anim, P });
+  }
+
   function renderFooter(opts = {}) {
     const { P, anim } = themeFrom(opts);
     const w = clamp(Number(opts.w) || 840, 240, 840), h = 48;
     const showWave = opts.wave !== false && opts.wave !== '0';
     const id = uid(`ft-${opts.text || ''}-${w}-${P.card}`);
-    const textMax = Math.max(100, Math.min(480, w - (showWave ? 120 : 40)));
-    const text = truncate(stripMd(opts.text) || 'Thanks for stopping by', textMax, 14);
-    const textW = Math.min(textMax + 20, Math.max(70, measure(text, 14) + 32));
-    const sideW = Math.max(0, (w - textW) / 2 - 18);
+    const maxCapW = showWave && w > 360 ? Math.min(540, w - 120) : w - 12;
+    const textMax = Math.max(80, maxCapW - 76);
+    const text = truncate(stripMd(opts.text) || 'Thanks for stopping by', textMax, 13.5);
+    const textW = Math.round(measure(text, 13.5));
+    const capH = 42;
+    const capW = Math.min(maxCapW, Math.max(124, textW + 74));
+    const capX = (w - capW) / 2;
+    const capY = (h - capH) / 2;
+    const sideW = Math.max(0, capX - 22);
     const parts = [];
-    if (showWave && sideW >= 24) {
+    if (showWave && sideW >= 20) {
       parts.push(wavyProgress(10, h / 2, sideW, 1, P, id + 'l', anim, { amp: 3.2, strokeWidth: 2.6, thumb: false, color: P.a1 }));
-      parts.push(wavyProgress(w / 2 + textW / 2 + 8, h / 2, sideW, 1, P, id + 'r', anim, { amp: 3.2, strokeWidth: 2.6, thumb: false, color: P.a3 }));
+      parts.push(wavyProgress(capX + capW + 12, h / 2, sideW, 1, P, id + 'r', anim, { amp: 3.2, strokeWidth: 2.6, thumb: false, color: P.a3 }));
     }
-    parts.push(`<text x="${w / 2}" y="${h / 2 + 4.8}" text-anchor="middle" font-family="${FONT_UI}" font-size="14" font-weight="600" fill="${P.ink}">${esc(text)}</text>`);
+    parts.push(`<g transform="translate(${capX.toFixed(1)},${capY})">`);
+    parts.push(`<rect x="0.75" y="0.75" width="${(capW - 1.5).toFixed(1)}" height="${capH - 1.5}" rx="${(capH - 1.5) / 2}" fill="${P.card}" stroke="${P.line}" stroke-width="1.5"/>`);
+    parts.push(`<g transform="translate(21,${capH / 2})">${shapeEl('clover', 13, P.a1)}${icon('sparkle', 0, 0, 12.5, P.onA1)}</g>`);
+    parts.push(`<text x="${(42 + (capW - 68) / 2).toFixed(1)}" y="${capH / 2 + 4.6}" text-anchor="middle" font-family="${FONT_UI}" font-size="13.5" font-weight="700" fill="${P.ink}">${esc(text)}</text>`);
+    parts.push(`<g transform="translate(${(capW - 17).toFixed(1)},${capH / 2})"><path d="${sparklePath(5.5)}" fill="${P.a3}"/></g>`);
+    parts.push('</g>');
     return wrapSvg(w, h, text, parts.join(''), { anim, P });
   }
 
@@ -1805,7 +2114,7 @@
     const body = [
       `<rect width="${w}" height="${h}" rx="28" fill="${P.card}"/>`,
       `<g transform="translate(46,${h / 2})">${shapeEl('cookie', 22, P.a4)}${icon('bolt', 0, 0, 20, P.onA4)}</g>`,
-      `<text x="82" y="46" font-family="${FONT_DISP}" font-size="16" font-weight="800" fill="${P.ink}">README You</text>`,
+      `<text x="82" y="46" font-family="${FONT_DISP}" font-size="16" font-weight="800" fill="${P.ink}">READYOU</text>`,
       ...lines.map((l, i) => `<text x="82" y="${66 + i * 18}" font-family="${FONT_UI}" font-size="12.5" fill="${P.muted}">${esc(l)}</text>`),
     ].join('');
     return wrapSvg(w, h, 'Error', body, { anim: false, P });
@@ -1814,7 +2123,7 @@
   const api = {
     renderBento, renderTile, renderHero, renderStats, renderLangs, renderStreak,
     renderQuote, renderAbout, renderStack, renderRepo, renderSocial,
-    renderFooter, renderImage, renderError,
+    renderViews, renderFooter, renderImage, renderError,
     BENTO_IDS, FULL_IDS, DEFAULT_BENTO, DEFAULT_FULL,
     parseBentoLayout, serializeBentoLayout, parseFullLayout, serializeFullLayout,
     packGridRows, packBentoRows, preferredTileHeight,

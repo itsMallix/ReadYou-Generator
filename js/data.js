@@ -1,4 +1,4 @@
-/* README You — static data: skills, language mapping, socials, presets */
+/* READYOU — static data: skills, language mapping, socials, presets */
 (function (global) {
   'use strict';
 
@@ -96,8 +96,21 @@
   // M3 Expressive shape list shared between SVG renderer and UI pickers
   const SHAPES_META = [
     ['cookie', 'Cookie'], ['hexagon', 'Hexagon'], ['clover', 'Clover'], ['flower', 'Flower'],
-    ['burst', 'Sunburst'], ['pentagon', 'Pentagon'], ['octagon', 'Octagon'], ['squircle', 'Squircle'],
+    ['burst', 'Sunburst'], ['softburst', 'Soft burst'], ['star4', '4-point star'], ['shield', 'Shield'],
+    ['leaf', 'Leaf'], ['droplet', 'Droplet'], ['bun', 'Bun'],
+    ['pentagon', 'Pentagon'], ['octagon', 'Octagon'], ['squircle', 'Squircle'],
     ['circle', 'Circle'], ['arch', 'Arch'], ['gem', 'Gem'], ['pill', 'Pill'],
+  ];
+
+  // Rank & side widget design variants
+  const RANK_STYLES = [
+    ['dial', 'Clock', 'schedule'],
+    ['arc', 'Gauge', 'speed'],
+    ['liquid', 'Liquid', 'water_drop'],
+    ['impulse', 'Impulse', 'terminal'],
+    ['capsule', 'Pixel Pill', 'wb_sunny'],
+    ['matrix', 'Matrix', 'blur_circular'],
+    ['crest', 'Crest', 'workspace_premium'],
   ];
 
   const BANNERS = ['waving', 'wave', 'egg', 'shark', 'slice', 'rect', 'soft', 'rounded', 'cylinder', 'venom'];
@@ -112,7 +125,7 @@
     gruvbox: { label: 'Gruvbox', grs: 'gruvbox', streak: 'gruvbox', graph: 'gruvbox', trophy: 'gruvbox' },
   };
 
-  const api = { SKILLS, LANG_MAP, SIMPLE_SLUG, SHAPES_META, SOCIALS, SWATCHES, BANNERS, CARD_THEMES };
+  const api = { SKILLS, LANG_MAP, SIMPLE_SLUG, SHAPES_META, RANK_STYLES, SOCIALS, SWATCHES, BANNERS, CARD_THEMES };
   global.RY_DATA = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,4 +1,4 @@
-# README You
+# READYOU
 
 A **GitHub profile README generator** with dynamic **Material 3 Expressive / Pixel-style SVG widgets**, inspired by Pixel UI and the Hyprland rices **end-4/illogical-impulse** and **caelestia**.
 
@@ -36,20 +36,22 @@ npm run dev
 
 | Endpoint | Required params | Notes |
 | --- | --- | --- |
-| `/api/bento` | `u` | Full Pixel bento. Optional: `frame=1`, `hide=hero,stats,langs,streak,quote,about`, `quote`, `about` (`\|`-separated), `aboutTitle`, `name`, `bio` |
-| `/api/hero` | `u` | Profile squircle card with cookie avatar |
+| `/api/bento` | `u` | Full Pixel bento. Optional: `frame=1`, `hide=hero,stats,langs,streak,quote,about`, `quote`, `about` (`\|`-separated), `aboutTitle`, `name`, `bio`, `av`, `avSrc`, `avFit`, `avBd`, `rk`, `rs` (`dial\|arc\|liquid\|impulse\|capsule\|matrix\|crest`) |
+| `/api/hero` | `u` | Profile squircle card with customizable avatar (`av`, `avSrc` custom HTTPS image, `avFit=cover\|contain`, `avBd=ring\|double\|none`) |
+| `/api/side` | `u` | Rank & stars trio (`rk` 18 M3 shapes, `rs=dial\|arc\|liquid\|impulse\|capsule\|matrix\|crest`) |
 | `/api/stats` | `u` | 2×2 expressive stats grid |
 | `/api/langs` | `u` | Battery-style stacked shape top languages |
 | `/api/streak` | `u` | Media-player streak/activity + heatmap |
 | `/api/quote` | `u` or `quote` | Expressive quote card (`cw` optional width) |
 | `/api/about` | `about` | Checklist card (`\|`-separated items, `title`, `cw`) |
 | `/api/stack` | `skills` | Comma-separated skill IDs (`title`, `st=pills\|tiles\|icons`, `sh=mix\|<shape>`) |
-| `/api/image` | `src` | Framed custom HTTPS image (`shape`, `bd=ring\|none\|double\|card`, `sz=sm\|md\|wide\|full`, `cap`) |
+| `/api/image` | `src` or `u` | Framed photo card — auto GitHub avatar (`u`) or custom HTTPS image (`src`) (`shape`, `bd=ring\|none\|double\|card`, `sz=sm\|md\|wide\|full`, `fit=cover\|contain`, `cap`) |
 | `/api/graph` | `u` | Full-width contribution dot heatmap / top repos activity |
 | `/api/icons` | `i` | JSON monochrome Simple Icons `<path>` map |
 | `/api/repo` | `u`, `repo` | Pinned repository card |
 | `/api/social` | `type` | Clickable pill or tile (`shape`, `cm`, `compact=1`, `label`) |
-| `/api/footer` | `text` | Wavy divider with centered pill |
+| `/api/views` | `u` | Material You capsule profile view counter (live count via komarev, `label`, `shape`, `base`) |
+| `/api/footer` | `text` | Wavy divider with centered Material You capsule pill |
 | `/api/profile` | `u` | JSON profile, repos & stats (used by the web app via `GITHUB_TOKEN`) |
 | `/api/health` | — | JSON status & whether `GITHUB_TOKEN` is configured |
 
@@ -70,4 +72,3 @@ api/_github.js    GitHub GraphQL + REST fetcher & TTL cache
 dev-server.js     local zero-dependency static + API server
 vercel.json       /api/:widget rewrite & CORS headers
 ```
-# read_you

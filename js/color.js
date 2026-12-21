@@ -1,5 +1,5 @@
 /* ==========================================================================
-   README You — Material You color engine
+   READYOU — Material You color engine
    A lightweight take on Material Color Utilities / matugen:
    seed color -> tonal palettes (CIE LCh, tone == L*) -> M3 color roles.
    ========================================================================== */

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>README You — Material You GitHub Profile Generator</title>
+  <title>READYOU — Material You GitHub Profile Generator</title>
   <meta name="description" content="Generate a GitHub profile README with dynamic Material You colors pulled from your avatar.">
   <meta name="theme-color" content="#141218">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='20' fill='%23D0BCFF'/%3E%3Cpath d='M20 44V20h14a8 8 0 0 1 0 16h-6l10 8' fill='none' stroke='%23381E72' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -19,11 +19,11 @@
   <!-- ================= Top bar (illogical-impulse style) ================= -->
   <header class="bar">
     <div class="bar-group">
-      <a class="bar-logo" href="#top" title="README You"><span class="icon fill">auto_awesome</span></a>
+      <a class="bar-logo" href="#top" title="READYOU"><span class="icon fill">auto_awesome</span></a>
       <nav class="workspaces" id="workspaces" aria-label="Sections"></nav>
     </div>
     <div class="bar-group bar-center">
-      <span class="bar-title">README&nbsp;You</span>
+      <span class="bar-title">READYOU</span>
     </div>
     <div class="bar-group">
       <button class="icon-btn ripple" id="paletteBtn" title="Colors &amp; style"><span class="icon">palette</span></button>
@@ -92,6 +92,56 @@
             <label class="field field-select"><span class="field-label">Avatar shape</span><select data-bind="header.avatarShape" id="avatarShapeSelect"></select></label>
             <label class="field field-select"><span class="field-label">Rank shape</span><select data-bind="header.rankShape" id="rankShapeSelect"></select></label>
           </div>
+          <div class="only-pixel">
+            <div class="sub-label"><span>Rank design</span></div>
+            <div class="chips" data-seg="header.rankStyle" id="rankStyleChips"></div>
+          </div>
+          <div class="avatar-custom only-pixel" id="profileAvatarBox">
+            <div>
+              <div class="sub-label"><span>Profile photo</span></div>
+              <div class="btn-group" data-seg="header.avatarSource">
+                <button type="button" data-value="github" class="ripple"><span class="icon">auto_awesome</span>GitHub (Auto)</button>
+                <button type="button" data-value="custom" class="ripple"><span class="icon">image</span>Custom image</button>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div>
+                <div class="sub-label"><span>Avatar border</span></div>
+                <div class="btn-group compact-seg" data-seg="header.avatarBorder">
+                  <button type="button" data-value="ring" class="ripple">Ring</button>
+                  <button type="button" data-value="double" class="ripple">Double</button>
+                  <button type="button" data-value="none" class="ripple">None</button>
+                </div>
+              </div>
+              <div>
+                <div class="sub-label"><span>Photo fit</span></div>
+                <div class="btn-group compact-seg" data-seg="header.avatarFit">
+                  <button type="button" data-value="cover" class="ripple">Fill</button>
+                  <button type="button" data-value="contain" class="ripple">Fit</button>
+                </div>
+              </div>
+            </div>
+            <div class="avatar-custom-inputs" id="customAvatarInputs" hidden>
+              <div class="img-item-top">
+                <label class="field field-icon">
+                  <span class="icon">link</span>
+                  <span class="field-stack">
+                    <span class="field-label">Custom photo URL (https://)</span>
+                    <input data-bind="header.avatarUrl" id="avatarUrlInput" placeholder="https://raw.githubusercontent.com/..." spellcheck="false">
+                  </span>
+                </label>
+                <button type="button" class="btn btn-outlined ripple" id="avatarPickBtn" title="Pick local image"><span class="icon">upload_file</span>File</button>
+                <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden id="avatarFileInput">
+              </div>
+              <div class="img-item-actions">
+                <span class="img-tag" id="avatarSourceTag"><span class="icon">image</span>No custom photo yet · using GitHub avatar as fallback</span>
+                <div class="inline-actions">
+                  <button type="button" class="btn btn-text ripple" id="avatarDownloadSvgBtn" hidden><span class="icon">download</span>Download SVG</button>
+                  <button type="button" class="icon-btn ripple" id="avatarClearBtn" title="Clear custom photo" hidden><span class="icon">close</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
           <div class="list only-classic">
             <label class="list-item ripple">
               <span class="icon">waves</span>
@@ -138,7 +188,7 @@
       <section class="section only-pixel" id="sec-images" data-section="images">
         <header class="section-head">
           <div class="section-icon"><span class="icon">image</span></div>
-          <div class="section-titles"><h2>Images</h2><p>Add photos with Material You shapes &amp; frames (up to 4)</p></div>
+          <div class="section-titles"><h2>Images</h2><p>Framed photo cards — auto GitHub avatar or custom image (up to 4)</p></div>
           <input type="checkbox" class="switch" data-bind="images.enabled" aria-label="Enable images">
         </header>
         <div class="section-body"><div class="section-inner"><div class="section-content">
@@ -146,7 +196,7 @@
           <div class="inline-actions">
             <button type="button" class="btn btn-tonal ripple" id="imageAddBtn"><span class="icon">add_photo_alternate</span>Add image</button>
           </div>
-          <p class="info-banner"><span class="icon">info</span><span>Paste an <code>https://</code> image URL (e.g. <code>raw.githubusercontent.com</code>) for live Vercel framing, or pick a local file to preview and click <b>Download SVG</b> (upload it to <code>./assets/</code> in your repo).</span></p>
+          <p class="info-banner"><span class="icon">info</span><span>Choose <b>GitHub (Auto)</b> to sync your GitHub profile photo, paste an <code>https://</code> image URL (e.g. <code>raw.githubusercontent.com</code>) for live Vercel framing, or pick a local file and click <b>Download SVG</b> (upload it to <code>./assets/</code> in your repo).</span></p>
         </div></div></div>
       </section>
 
@@ -295,10 +345,13 @@
             <button type="button" class="btn btn-text ripple" id="layoutResetBtn"><span class="icon">restart_alt</span>Reset layout</button>
           </div>
           <div class="list">
-            <label class="list-item ripple"><span class="icon">visibility</span><span class="li-text"><b>Profile view counter</b><small>komarev.com badge</small></span><input type="checkbox" class="switch" data-bind="extras.visitor"></label>
+            <label class="list-item ripple"><span class="icon">visibility</span><span class="li-text"><b>Profile view counter</b><small class="only-pixel">Material You capsule counter (live via komarev)</small><small class="only-classic">komarev.com badge</small></span><input type="checkbox" class="switch" data-bind="extras.visitor"></label>
             <label class="list-item ripple"><span class="icon">waves</span><span class="li-text"><b>Footer wave</b><small>Matches the header banner shape</small></span><input type="checkbox" class="switch" data-bind="extras.footerWave"></label>
           </div>
-          <label class="field"><span class="field-label">Closing line</span><input data-bind="extras.footerText"></label>
+          <div class="grid-2">
+            <label class="field"><span class="field-label">Closing line</span><input data-bind="extras.footerText"></label>
+            <label class="field only-pixel"><span class="field-label">Views label</span><input data-bind="extras.visitorLabel" placeholder="Profile views"></label>
+          </div>
         </div></div></div>
       </section>
 
@@ -383,7 +436,7 @@
           </div>
           <div class="grid-2">
             <label class="field field-select only-classic"><span class="field-label">Card theme</span><select data-bind="style.cardTheme" id="cardThemeSelect"></select></label>
-            <label class="field field-icon only-pixel"><span class="icon">cloud_upload</span><span class="field-stack"><span class="field-label">Vercel API URL (used inside README.md)</span><input data-bind="style.apiBase" id="apiBaseInput" placeholder="https://your-readme-you.vercel.app" spellcheck="false"></span></label>
+            <label class="field field-icon only-pixel"><span class="icon">cloud_upload</span><span class="field-stack"><span class="field-label">Vercel API URL (used inside README.md)</span><input data-bind="style.apiBase" id="apiBaseInput" placeholder="https://your-readyou.vercel.app" spellcheck="false"></span></label>
             <div>
               <div class="sub-label"><span>Alignment</span></div>
               <div class="btn-group" data-seg="style.align">

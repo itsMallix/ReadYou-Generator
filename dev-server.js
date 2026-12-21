@@ -61,5 +61,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`README You dev server listening at http://${HOST}:${PORT}/`);
+  console.log(`READYOU dev server listening at http://${HOST}:${PORT}/`);
 });

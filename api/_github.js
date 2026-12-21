@@ -58,7 +58,7 @@ async function timedFetch(url, options = {}, ms = FETCH_TIMEOUT_MS) {
 
 function apiHeaders(token) {
   const h = {
-    'User-Agent': 'readme-you-svg/1.0',
+    'User-Agent': 'readyou-svg/2.0',
     'Accept': 'application/vnd.github+json',
   };
   if (token) h.Authorization = `Bearer ${token}`;
@@ -298,22 +298,27 @@ async function fetchREST(username, token) {
   };
 }
 
-async function fetchAvatarDataUri(avatarUrl) {
+async function fetchAvatarDataUri(avatarUrl, size = 160) {
   if (!avatarUrl) return '';
   let parsed;
   try { parsed = new URL(avatarUrl); } catch { return ''; }
   if (parsed.protocol !== 'https:' || !ALLOWED_AVATAR_HOSTS.has(parsed.hostname)) return '';
-  parsed.searchParams.set('s', '160');
+  const px = size > 160 ? 320 : 160;
+  parsed.searchParams.set('s', String(px));
+  const maxBytes = px > 160 ? 400 * 1024 : AVATAR_MAX_BYTES;
   const key = 'av:' + parsed.toString();
   const cached = cacheGet(key);
   if (cached !== null) return cached;
   try {
-    const res = await timedFetch(parsed.toString(), { headers: { 'User-Agent': 'readme-you-svg/1.0' } }, 4500);
+    const res = await timedFetch(parsed.toString(), { headers: { 'User-Agent': 'readyou-svg/2.0' } }, 4500);
     if (!res.ok) return '';
     const ct = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
     if (!/^image\/(png|jpeg|jpg|webp|gif)$/.test(ct)) return '';
     const buf = Buffer.from(await res.arrayBuffer());
-    if (!buf.length || buf.length > AVATAR_MAX_BYTES) return '';
+    if (!buf.length) return '';
+    if (buf.length > maxBytes) {
+      return px > 160 ? fetchAvatarDataUri(avatarUrl, 160) : '';
+    }
     const uri = `data:${ct};base64,${buf.toString('base64')}`;
     cacheSet(key, uri, 60 * 60 * 1000);
     return uri;
@@ -322,7 +327,7 @@ async function fetchAvatarDataUri(avatarUrl) {
   }
 }
 
-async function getUserData(username, { includeAvatar = false } = {}) {
+async function getUserData(username, { includeAvatar = false, avatarSize = 160 } = {}) {
   const token = (process.env.GITHUB_TOKEN || '').trim();
   const key = `u:${username.toLowerCase()}:${token ? 'g' : 'r'}`;
   let data = cacheGet(key);
@@ -340,7 +345,7 @@ async function getUserData(username, { includeAvatar = false } = {}) {
     cacheSet(key, data);
   }
   if (includeAvatar && !data.avatarDataUri && data.avatarUrl) {
-    const avatarDataUri = await fetchAvatarDataUri(data.avatarUrl);
+    const avatarDataUri = await fetchAvatarDataUri(data.avatarUrl, avatarSize);
     return { ...data, avatarDataUri };
   }
   return data;
@@ -423,7 +428,7 @@ async function fetchExternalImageDataUri(rawUrl) {
   for (let hop = 0; hop < 3; hop++) {
     res = await timedFetch(cur, {
       redirect: 'manual',
-      headers: { 'User-Agent': 'readme-you-svg/2.0', Accept: 'image/png,image/jpeg,image/webp,image/gif,*/*;q=0.5' },
+      headers: { 'User-Agent': 'readyou-svg/2.0', Accept: 'image/png,image/jpeg,image/webp,image/gif,*/*;q=0.5' },
     }, 6000);
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get('location');
@@ -447,4 +452,43 @@ async function fetchExternalImageDataUri(rawUrl) {
   return uri;
 }
 
-module.exports = { getUserData, getRepoData, fetchExternalImageDataUri, validUser, validRepo, computeStreaks };
+function parseKomarevCount(svg) {
+  const s = String(svg || '');
+  const attr = s.match(/(?:aria-label|<title>)[^<"]*?:\s*([0-9][0-9.,kKmM+]*)/i);
+  if (attr && attr[1]) return attr[1].trim();
+  const texts = [...s.matchAll(/<text[^>]*>([^<]+)<\/text>/gi)].map(m => m[1].trim());
+  for (let i = texts.length - 1; i >= 0; i--) {
+    if (/^[0-9][0-9.,]*[kKmM+]?$/.test(texts[i])) return texts[i];
+  }
+  return '';
+}
+
+async function fetchProfileViews(username, { base } = {}) {
+  const key = 'views:' + username.toLowerCase();
+  const params = new URLSearchParams({ username, label: 'views', style: 'flat' });
+  const baseNum = Number(base);
+  if (Number.isFinite(baseNum) && baseNum > 0 && baseNum < 10_000_000) {
+    params.set('base', String(Math.floor(baseNum)));
+  }
+  try {
+    const res = await timedFetch(`https://komarev.com/ghpvc/?${params.toString()}`, {
+      headers: { 'User-Agent': 'readyou-svg/2.0', Accept: 'image/svg+xml,*/*;q=0.5' },
+    }, 3500);
+    if (res.ok) {
+      const svg = await res.text();
+      const count = parseKomarevCount(svg);
+      if (count) {
+        cacheSet(key, count, 6 * 60 * 60 * 1000);
+        return count;
+      }
+    }
+  } catch {
+    // fallback below
+  }
+  return cacheGet(key) || '1+';
+}
+
+module.exports = {
+  getUserData, getRepoData, fetchExternalImageDataUri, fetchProfileViews, parseKomarevCount,
+  validUser, validRepo, computeStreaks,
+};

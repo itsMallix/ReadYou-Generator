@@ -1,4 +1,4 @@
-/* README You — markdown generator
+/* READYOU — markdown generator
    Supports:
    - pixel:   dynamic Material 3 Expressive SVG widgets served by Vercel (/api/*)
    - classic: third-party cards (github-readme-stats, streak-stats, shields.io) */
@@ -7,7 +7,7 @@
 
   const { SOCIALS, CARD_THEMES } = global.RY_DATA;
   const DEFAULT_GRS = 'https://github-readme-stats.vercel.app';
-  const PLACEHOLDER_API = 'https://your-readme-you.vercel.app';
+  const PLACEHOLDER_API = 'https://your-readyou.vercel.app';
   const VARIANT_SHORT = { tonalSpot: 'ts', vibrant: 'vb', expressive: 'ex', fidelity: 'fd', monochrome: 'mo' };
   const SHAPES = ['cookie', 'hexagon', 'clover', 'flower', 'pentagon', 'octagon', 'squircle', 'arch', 'gem', 'pill'];
   const OS_IDS = ['arch', 'hyprland', 'nix', 'linux', 'ubuntu', 'debian', 'kali', 'apple', 'windows'];
@@ -43,7 +43,7 @@
   }
 
   /** Build the list of widget specs for Pixel SVG mode (used for both Markdown & live preview). */
-  function pixelSpecs(s, P) {
+  function pixelSpecs(s, P, runtime = {}) {
     const u = (s.username || '').trim() || 'octocat';
     const profile = (s.cache && s.cache.profile) || {};
     const name = (s.name || '').trim();
@@ -59,7 +59,14 @@
 
     // Optional widget shape/style overrides (omit defaults to keep URLs short)
     const av = s.header.avatarShape && s.header.avatarShape !== 'hexagon' ? s.header.avatarShape : undefined;
+    const avFit = s.header.avatarFit === 'contain' ? 'contain' : undefined;
+    const avBd = s.header.avatarBorder && s.header.avatarBorder !== 'ring' ? s.header.avatarBorder : undefined;
+    const isCustomAvatar = s.header.avatarSource === 'custom';
+    const customAvatarUrl = isCustomAvatar ? (s.header.avatarUrl || '').trim() : '';
+    const avSrc = customAvatarUrl || undefined;
+    const isLocalAvatarOnly = Boolean(isCustomAvatar && !customAvatarUrl && runtime && runtime.hasLocalAvatar);
     const rk = s.header.rankShape && s.header.rankShape !== 'cookie' ? s.header.rankShape : undefined;
+    const rs = s.header.rankStyle && s.header.rankStyle !== 'dial' ? s.header.rankStyle : undefined;
     const hs = s.header.heroStyle && s.header.heroStyle !== 'card' ? s.header.heroStyle : undefined;
     const ss = s.stats.style && s.stats.style !== 'bento' ? s.stats.style : undefined;
     const ls = s.stats.langsStyle && s.stats.langsStyle !== 'liquid' ? s.stats.langsStyle : undefined;
@@ -87,19 +94,21 @@
     const rawImages = (s.images && s.images.enabled && Array.isArray(s.images.list)) ? s.images.list : [];
     const imgItems = rawImages.map((im, i) => {
       const isBanner = im.shape === 'banner';
+      const isGhAvatar = im.source === 'github';
       const wAttr = isBanner
         ? (im.size === 'full' ? '100%' : im.size === 'wide' ? '74%' : im.size === 'md' ? '49%' : '38%')
         : (im.size === 'full' ? '460' : im.size === 'wide' ? '380' : im.size === 'sm' ? '200' : '280');
       return {
         widget: 'image',
-        alt: (im.caption || '').trim() || `Framed image ${i + 1}`,
+        alt: (im.caption || '').trim() || (isGhAvatar ? `${ctx.name} avatar` : `Framed image ${i + 1}`),
         width: wAttr,
         localId: im.id,
         localFile: `image-${i + 1}.svg`,
-        isLocalOnly: !((im.url || '').trim()),
+        isLocalOnly: !isGhAvatar && !((im.url || '').trim()),
         params: {
           seed, v, sf, anim,
-          src: (im.url || '').trim() || undefined,
+          u: isGhAvatar ? u : undefined,
+          src: isGhAvatar ? undefined : ((im.url || '').trim() || undefined),
           shape: im.shape && im.shape !== 'hexagon' ? im.shape : undefined,
           bd: im.border && im.border !== 'ring' ? im.border : undefined,
           sz: im.size && im.size !== 'md' ? im.size : undefined,
@@ -184,9 +193,13 @@
     const buildSingleItem = (id, w, h, widthAttr) => {
       switch (id) {
         case 'hero':
-          return { widget: 'hero', alt: `${ctx.name} header`, width: widthAttr, params: { ...baseParams, u, av, hs, os, name: nameParam, bio: bioParam, cw: w !== 840 ? w : undefined, ch: h !== (w > 620 ? 210 : 224) ? h : undefined } };
+          return {
+            widget: 'hero', alt: `${ctx.name} header`, width: widthAttr,
+            isLocalOnly: isLocalAvatarOnly, localFile: 'profile.svg', localKind: 'profile',
+            params: { ...baseParams, u, av, avSrc, avFit, avBd, hs, os, name: nameParam, bio: bioParam, cw: w !== 840 ? w : undefined, ch: h !== (w > 620 ? 210 : 224) ? h : undefined },
+          };
         case 'side':
-          return { widget: 'side', alt: 'Rank and stars', width: widthAttr, params: { ...baseParams, u, rk, cw: w !== 272 ? w : undefined, ch: h !== (w > 620 ? 128 : 224) ? h : undefined } };
+          return { widget: 'side', alt: 'Rank and stars', width: widthAttr, params: { ...baseParams, u, rk, rs, cw: w !== 272 ? w : undefined, ch: h !== (w > 620 ? 128 : 224) ? h : undefined } };
         case 'langs':
           return { widget: 'langs', alt: 'Top languages', width: widthAttr, params: { ...baseParams, u, ls, cw: w !== 414 ? w : undefined, ch: h !== (w > 620 ? 204 : 224) ? h : undefined } };
         case 'stats':
@@ -261,16 +274,21 @@
       const isDefault = chunkKey === defaultVisibleBento;
       const isPartial = bentoBuf.length < visibleBentoIds.size;
       const has = id => bentoBuf.some(c => c.id === id);
+      const hasHero = has('hero');
       rows.push({
         kind: 'single',
         item: {
           widget: 'bento', alt: `${ctx.name}'s Material You GitHub bento`, width: '100%',
+          isLocalOnly: hasHero && isLocalAvatarOnly, localFile: 'bento.svg', localKind: hasHero ? 'profile' : undefined,
           params: {
-            ...baseParams, u, frame, av, rk, hs, ss, ls, bl, os,
+            ...baseParams, u, frame, av, rk, rs: has('side') ? rs : undefined, hs, ss, ls, bl, os,
+            avSrc: hasHero ? avSrc : undefined,
+            avFit: hasHero ? avFit : undefined,
+            avBd: hasHero ? avBd : undefined,
             ly: isDefault ? undefined : W.serializeBentoLayout(bentoBuf, true),
             only: isPartial ? '1' : undefined,
-            name: has('hero') ? nameParam : undefined,
-            bio: has('hero') ? bioParam : undefined,
+            name: hasHero ? nameParam : undefined,
+            bio: hasHero ? bioParam : undefined,
             statsTitle: showStats && has('stats') ? statsTitle : undefined,
             quote: showQuote && quoteText && has('quote') ? quoteText : undefined,
             about: showAbout && has('about') ? aboutParam : undefined,
@@ -301,25 +319,30 @@
     flushBento();
 
     if (s.extras && s.extras.enabled && s.extras.visitor) {
-      const q = qs({ username: u, label: 'Profile views', color: P ? hx(P.primary) : seed, style: 'for-the-badge' });
+      const vLabelRaw = (s.extras.visitorLabel || '').trim();
+      const vLabel = vLabelRaw && vLabelRaw.toLowerCase() !== 'profile views' ? vLabelRaw : undefined;
       rows.push({
         kind: 'visitor',
-        item: { widget: 'visitor', alt: 'Profile views', src: `https://komarev.com/ghpvc/?${q}` },
+        item: {
+          widget: 'views',
+          alt: vLabelRaw || 'Profile views',
+          params: { ...baseParams, u, label: vLabel },
+        },
       });
     }
 
     return { rows, fullRows, u, ctx };
   }
 
-  function buildPixel(s, P) {
+  function buildPixel(s, P, runtime = {}) {
     const base = resolveApiBase(s);
-    const { rows } = pixelSpecs(s, P);
+    const { rows } = pixelSpecs(s, P, runtime);
     const A = s.style.align === 'left' ? 'left' : 'center';
     const mode = s.style.assetMode || 'dark';
 
     const urlFor = (item, m) => `${base}/api/${item.widget}?${qs({ ...item.params, mode: m })}`;
     const imgTag = item => {
-      if (item.widget === 'image' && item.isLocalOnly) {
+      if (item.isLocalOnly && item.localFile) {
         const w = item.width ? ` width="${item.width}"` : '';
         return `<img${w} src="./assets/${esc(item.localFile)}" alt="${esc(item.alt)}" />`;
       }
@@ -337,15 +360,21 @@
     };
     const wrapLink = item => item.href ? `<a href="${esc(item.href)}">${imgTag(item)}</a>` : imgTag(item);
 
-    const out = ['<!-- Generated with README You · Material 3 Expressive dynamic SVG widgets -->', ''];
+    const out = ['<!-- Generated with READYOU · Material 3 Expressive dynamic SVG widgets -->', ''];
     for (const row of rows) {
       if (row.kind === 'single') {
+        if (row.item.isLocalOnly && row.item.localKind === 'profile') {
+          out.push(`<!-- Local custom profile photo: click Download SVG in Header and upload to ./assets/${row.item.localFile} (or paste an https:// URL for live updates) -->`);
+        }
         out.push(`<p align="${A}">`, `  ${imgTag(row.item)}`, '</p>', '');
       } else if (row.kind === 'visitor') {
-        out.push(`<p align="${A}"><img src="${esc(row.item.src)}" alt="Profile views" /></p>`, '');
+        out.push(`<p align="${A}">`, `  ${imgTag(row.item)}`, '</p>', '');
       } else if (row.kind === 'mixed') {
         const allItems = row.cells.flatMap(c => c.items);
-        if (allItems.some(it => it.isLocalOnly)) {
+        if (allItems.some(it => it.isLocalOnly && it.localKind === 'profile')) {
+          out.push('<!-- Local custom profile photo: click Download SVG in Header and upload to ./assets/profile.svg (or paste an https:// URL for live updates) -->');
+        }
+        if (allItems.some(it => it.isLocalOnly && it.widget === 'image')) {
           out.push('<!-- Local framed image(s): click Download SVG in the editor and upload to ./assets/ in your repo -->');
         }
         out.push(`<p align="${A}">`);
@@ -381,7 +410,7 @@
     const out = [];
     const push = (...lines) => out.push(...lines);
 
-    push('<!-- Generated with README You · a Material You GitHub profile README generator -->', '');
+    push('<!-- Generated with READYOU · a Material You GitHub profile README generator -->', '');
 
     if (s.header.enabled) {
       if (s.header.banner) {
@@ -494,8 +523,8 @@
     return out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
   }
 
-  function build(s, P) {
-    return (s.style && s.style.renderer === 'classic') ? buildClassic(s, P) : buildPixel(s, P);
+  function build(s, P, runtime = {}) {
+    return (s.style && s.style.renderer === 'classic') ? buildClassic(s, P) : buildPixel(s, P, runtime);
   }
 
   global.Gen = { build, pixelSpecs, resolveApiBase, DEFAULT_GRS, PLACEHOLDER_API };

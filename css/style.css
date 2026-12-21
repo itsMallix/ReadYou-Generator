@@ -1,5 +1,5 @@
 /* ==========================================================================
-   README You — Material 3 Expressive styling
+   READYOU — Material 3 Expressive styling
    Inspired by Pixel UI, Hyprland end-4/illogical-impulse & caelestia shells.
    All --md-* tokens are generated at runtime by js/color.js
    ========================================================================== */
@@ -442,7 +442,17 @@ body[data-renderer="classic"] #sec-style .list .list-item:first-child { border-b
 .img-item-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
 .img-tag { font-size: 12px; color: var(--md-on-surface-variant); display: inline-flex; align-items: center; gap: 6px; }
 .img-tag .icon { font-size: 16px; color: var(--md-primary); }
+.img-tag.error { color: var(--md-error); }
+.img-tag.error .icon { color: var(--md-error); }
 .inline-actions { display: flex; gap: 8px; }
+.avatar-custom {
+  display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: var(--r-lg);
+  background: var(--md-surface-container);
+}
+.avatar-custom .sub-label { padding-top: 0; margin-bottom: 6px; }
+.avatar-custom-inputs { display: flex; flex-direction: column; gap: 10px; padding-top: 2px; }
+.avatar-custom-inputs[hidden], #avatarDownloadSvgBtn[hidden], #avatarClearBtn[hidden] { display: none; }
+.img-source-row { display: flex; flex-direction: column; gap: 6px; }
 
 .info-banner, .deploy-note {
   display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--r-md);
@@ -574,7 +584,7 @@ input[type="range"]::-moz-range-thumb { width: 4px; height: 44px; border: 0; bor
 .md .px-row.socials img { height: 44px; width: auto; display: block; }
 .md .px-row.socials.compact img { height: 58px; width: auto; }
 .md .px-row.images img { max-width: 100%; height: auto; display: block; }
-.md .px-row.visitor img { height: 28px; width: auto; display: block; }
+.md .px-row.visitor img { height: 46px; width: auto; display: block; }
 .md .px-row.grid12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px; align-items: center; width: 100%; }
 .md .px-cell { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; min-width: 0; }
 .md .px-cell.align-left { justify-content: flex-start; }

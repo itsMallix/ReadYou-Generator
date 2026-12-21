@@ -43,7 +43,7 @@ async function fetchOne(slug) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
     try {
-      const res = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': 'readme-you-svg/2.0' } });
+      const res = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': 'readyou-svg/2.0' } });
       if (!res.ok) continue;
       const text = await res.text();
       if (text.length > 24000) continue;

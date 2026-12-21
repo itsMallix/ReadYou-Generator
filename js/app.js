@@ -1,9 +1,10 @@
-/* README You — app controller */
+/* READYOU — app controller */
 (function () {
   'use strict';
 
-  const { SKILLS, LANG_MAP, SIMPLE_SLUG, SHAPES_META, SOCIALS, SWATCHES, BANNERS, CARD_THEMES } = window.RY_DATA;
-  const STORE = 'readme-you:v1';
+  const { SKILLS, LANG_MAP, SIMPLE_SLUG, SHAPES_META, RANK_STYLES, SOCIALS, SWATCHES, BANNERS, CARD_THEMES } = window.RY_DATA;
+  const STORE = 'readyou:v1';
+  const LEGACY_STORE = 'readme-you:v1';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -27,7 +28,8 @@
     header: {
       enabled: true, banner: true, bannerType: 'waving', typing: true,
       quoteEnabled: true, quote: 'Whatever you are, be a good one.',
-      heroStyle: 'card', avatarShape: 'hexagon', rankShape: 'cookie',
+      heroStyle: 'card', avatarShape: 'hexagon', avatarSource: 'github', avatarUrl: '', avatarFit: 'cover', avatarBorder: 'ring',
+      rankShape: 'cookie', rankStyle: 'dial',
       greeting: "Hi there 👋, I'm {name}", bio: '',
       lines: 'Developer & open-source enjoyer\nRicing Linux one dotfile at a time\nAlways learning something new ✨',
     },
@@ -40,7 +42,7 @@
     socials: { enabled: true, title: '🌐 Connect with me', style: 'for-the-badge', colorMode: 'material', compact: false, links: Object.fromEntries(SOCIALS.map(s => [s.key, ''])) },
     stats: { enabled: true, title: '📊 GitHub stats', style: 'bento', langsStyle: 'liquid', card: true, langs: true, streak: true, graph: true, trophy: false, allCommits: true, base: window.Gen.DEFAULT_GRS },
     repos: { enabled: true, title: '📌 Featured projects', list: [] },
-    extras: { enabled: true, visitor: true, footerWave: true, footerText: 'Thanks for stopping by ✨' },
+    extras: { enabled: true, visitor: true, visitorLabel: 'Profile views', footerWave: true, footerText: 'Thanks for stopping by ✨' },
     style: { renderer: 'pixel', layout: 'bento', bentoLayout: '', surface: 'caelestia', digits: 'round', frame: true, animate: true, fromAvatar: true, seed: '#36B5C5', variant: 'tonalSpot', mode: 'dark', assetMode: 'dark', cardTheme: 'material', align: 'center', apiBase: '' },
     cache: { profile: null, repos: [], stats: null },
   };
@@ -54,7 +56,10 @@
     return out;
   }
   function load() {
-    try { return merge(clone(DEFAULTS), JSON.parse(localStorage.getItem(STORE) || '{}')); } catch { return clone(DEFAULTS); }
+    try {
+      const raw = localStorage.getItem(STORE) || localStorage.getItem(LEGACY_STORE) || '{}';
+      return merge(clone(DEFAULTS), JSON.parse(raw));
+    } catch { return clone(DEFAULTS); }
   }
   let saveTimer;
   function save() {
@@ -69,11 +74,28 @@
 
   let state = load();
   let appScheme, assetScheme;
-  let avatarDataUri = '';
+  let ghAvatarDataUri = '';
+  let customAvatarDataUri = '';
+  let customAvatarMode = 'none'; // 'none' | 'url' | 'file'
+  let customAvatarState = 'idle'; // 'idle' | 'loading' | 'ok' | 'error'
+  let customAvatarError = '';
+  let customAvatarReqId = 0;
+  let customAvatarTimer;
   let activeBlobs = [];
   const logoCache = {};
   const attemptedLogos = new Set();
   const localImages = {}; // runtime map: imageItem.id -> data:image/...;base64,...
+
+  function hasLocalCustomAvatar() {
+    return state.header.avatarSource === 'custom' && customAvatarMode === 'file' && Boolean(customAvatarDataUri);
+  }
+  function activeProfileAvatarUri() {
+    if (state.header.avatarSource === 'custom' && customAvatarDataUri) return customAvatarDataUri;
+    return ghAvatarDataUri;
+  }
+  function genRuntime() {
+    return { hasLocalAvatar: hasLocalCustomAvatar() };
+  }
   let arrangeMode = false;
   const BENTO_LABELS = {
     hero: 'Profile', side: 'Rank & Stars', langs: 'Languages', stats: 'Stats',
@@ -170,7 +192,7 @@
         login: (state.username || 'octocat').trim() || 'octocat',
         name: (state.name || 'Your Name').trim() || 'Your Name',
         bio: state.header.bio || 'Ricing Linux dotfiles & crafting clean open-source tools.',
-        avatarDataUri,
+        avatarDataUri: activeProfileAvatarUri(),
         location: 'Jakarta, ID',
         company: '',
         sinceYear: 2021,
@@ -211,7 +233,7 @@
       login: p.login,
       name: p.name || p.login,
       bio: p.bio || '',
-      avatarDataUri,
+      avatarDataUri: activeProfileAvatarUri(),
       location: p.location || '',
       company: p.company || '',
       sinceYear: p.created_at ? new Date(p.created_at).getUTCFullYear() : null,
@@ -297,7 +319,10 @@
       surface: params.sf,
       digits: params.dg,
       avatarShape: params.av,
+      avatarFit: params.avFit,
+      avatarBorder: params.avBd,
       rankShape: params.rk,
+      rankStyle: params.rs,
       heroStyle: params.hs,
       statsStyle: params.ss,
       langsStyle: params.ls,
@@ -336,8 +361,9 @@
       case 'about': return Widgets.renderAbout(data, { ...p, aboutTitle: p.title || p.aboutTitle });
       case 'stack': return Widgets.renderStack(p);
       case 'social': return Widgets.renderSocial(p);
+      case 'views': return Widgets.renderViews('1,248', p);
       case 'footer': return Widgets.renderFooter(p);
-      case 'image': return Widgets.renderImage(localImages[item.localId] || '', p);
+      case 'image': return Widgets.renderImage(p.u && !p.src ? ghAvatarDataUri : (localImages[item.localId] || ''), p);
       case 'repo': {
         const found = (state.cache.repos || []).find(r => r.name === p.repo);
         const repo = found
@@ -381,7 +407,7 @@
     const img = document.createElement('img');
     img.alt = it.alt || '';
     img.draggable = false;
-    if (it.widget === 'image' && it.params && it.params.src && (location.protocol === 'http:' || location.protocol === 'https:')) {
+    if (it.widget === 'image' && it.params && (it.params.src || (it.params.u && !ghAvatarDataUri)) && (location.protocol === 'http:' || location.protocol === 'https:')) {
       img.src = `/api/image?${toQs({ ...it.params, mode: previewMode })}`;
       img.addEventListener('error', () => {
         img.src = svgBlobUrl(Widgets.renderImage('', widgetOptsFromParams(it.params, previewMode)));
@@ -496,15 +522,17 @@
 
   let lastMd = '', lastKey = '', previewTimer;
   function renderOutput(immediate) {
-    const md = Gen.build(state, assetScheme);
+    const rt = genRuntime();
+    const md = Gen.build(state, assetScheme, rt);
     const previewMode = effectivePreviewMode();
     const cs = state.cache.stats;
     // Include full local/remote image metadata so shape/border changes on local uploads repaint immediately
     const imgSig = (state.images && state.images.list || [])
-      .map(im => `${im.id}:${im.shape}:${im.border}:${im.size}:${im.caption}:${im.fit || ''}:${(im.url || '').trim()}:${(localImages[im.id] || '').length}`)
+      .map(im => `${im.id}:${im.source || 'custom'}:${im.shape}:${im.border}:${im.size}:${im.caption}:${im.fit || ''}:${(im.url || '').trim()}:${(localImages[im.id] || '').length}`)
       .join(';');
+    const avSig = `${state.header.avatarSource}:${state.header.avatarFit}:${state.header.avatarBorder}:${ghAvatarDataUri.length}:${customAvatarDataUri.length}`;
     const lySig = `${arrangeMode ? 'A' : 'V'}:${state.style.bentoLayout || ''}`;
-    const key = `${md}|${previewMode}|${avatarDataUri.length}|${state.style.renderer}|${Object.keys(logoCache).length}|${imgSig}|${lySig}|${cs ? (cs.hasGraph ? 'g' : 'r') + (cs.totalContributions || 0) : 'n'}`;
+    const key = `${md}|${previewMode}|${avSig}|${state.style.renderer}|${Object.keys(logoCache).length}|${imgSig}|${lySig}|${cs ? (cs.hasGraph ? 'g' : 'r') + (cs.totalContributions || 0) : 'n'}`;
     $('#ghUser').textContent = (state.username || 'username').trim() || 'username';
     if (md !== lastMd) {
       lastMd = md;
@@ -519,7 +547,7 @@
       activeBlobs.forEach(u => URL.revokeObjectURL(u));
       activeBlobs = [];
       if (isPixel && window.Widgets) {
-        const { rows, fullRows } = Gen.pixelSpecs(state, assetScheme);
+        const { rows, fullRows } = Gen.pixelSpecs(state, assetScheme, rt);
         const data = buildPreviewData();
         ensureLogos((data.languages || []).slice(0, 5).map(l => Widgets.langToId(l.name)));
         const alignCls = state.style.align === 'left' ? ' align-left' : '';
@@ -534,10 +562,7 @@
           if (vis) {
             const vr = document.createElement('div');
             vr.className = 'px-row visitor' + alignCls;
-            const img = document.createElement('img');
-            img.src = vis.item.src;
-            img.alt = vis.item.alt;
-            vr.appendChild(img);
+            vr.appendChild(makeImgEl(vis.item, data, previewMode));
             stack.appendChild(vr);
           }
           el.replaceChildren(stack);
@@ -574,10 +599,7 @@
             }
           } else if (row.kind === 'visitor') {
             r.className = 'px-row visitor' + alignCls;
-            const img = document.createElement('img');
-            img.src = row.item.src;
-            img.alt = row.item.alt;
-            r.appendChild(img);
+            r.appendChild(makeImgEl(row.item, data, previewMode));
           } else if (row.kind === 'images') {
             r.className = 'px-row images' + alignCls;
             for (const it of row.items) {
@@ -673,6 +695,224 @@
     updateSectionStates();
   }
 
+  function updateAvatarUI() {
+    const isCustom = state.header.avatarSource === 'custom';
+    const box = $('#customAvatarInputs');
+    if (box) box.hidden = !isCustom;
+    const tag = $('#avatarSourceTag');
+    const dlBtn = $('#avatarDownloadSvgBtn');
+    const clrBtn = $('#avatarClearBtn');
+    const url = (state.header.avatarUrl || '').trim();
+    const hasCustom = Boolean(customAvatarDataUri || url);
+    if (dlBtn) dlBtn.hidden = !isCustom || !hasCustom;
+    if (clrBtn) clrBtn.hidden = !isCustom || !hasCustom;
+    if (tag) {
+      tag.classList.toggle('error', customAvatarState === 'error');
+      if (customAvatarState === 'loading') {
+        tag.innerHTML = '<span class="icon">hourglass_top</span>Loading custom photo…';
+      } else if (customAvatarState === 'error') {
+        tag.innerHTML = `<span class="icon">error</span>${esc(customAvatarError || 'Could not load image')}`;
+      } else if (customAvatarMode === 'file' && customAvatarDataUri) {
+        tag.innerHTML = '<span class="icon">folder</span>Local file · upload downloaded SVG to ./assets/ or paste https:// URL';
+      } else if (url) {
+        tag.innerHTML = '<span class="icon">cloud_done</span>Live via Vercel';
+      } else {
+        tag.innerHTML = '<span class="icon">image</span>No custom photo yet · using GitHub avatar as fallback';
+      }
+    }
+  }
+
+  function extractSeedFromDataUri(dataUri, silent = false) {
+    if (!dataUri) return;
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const seed = M3.seedFromImage(img);
+        if (!seed) { if (!silent) snackbar('Image is mostly grayscale — keeping current colors', 'palette'); }
+        else { state.style.seed = seed; applyTheme(); syncInputs(); save(); renderOutput(true); }
+      } catch { if (!silent) snackbar('Could not read image colors', 'error'); }
+    };
+    img.src = dataUri;
+  }
+
+  function loadCustomAvatarUrl(rawUrl, applySeed = false) {
+    const url = String(rawUrl || '').trim();
+    const reqId = ++customAvatarReqId;
+    if (!url) {
+      if (customAvatarMode === 'url') { customAvatarDataUri = ''; customAvatarMode = 'none'; }
+      customAvatarState = 'idle';
+      customAvatarError = '';
+      updateAvatarUI();
+      renderHero();
+      if (applySeed && state.style.fromAvatar && ghAvatarDataUri) extractSeedFromDataUri(ghAvatarDataUri, true);
+      renderOutput(true);
+      return;
+    }
+    if (!/^https:\/\//i.test(url)) {
+      customAvatarDataUri = '';
+      customAvatarMode = 'url';
+      customAvatarState = 'error';
+      customAvatarError = 'URL must start with https://';
+      updateAvatarUI();
+      renderHero();
+      renderOutput(true);
+      return;
+    }
+    customAvatarMode = 'url';
+    customAvatarState = 'loading';
+    customAvatarError = '';
+    updateAvatarUI();
+
+    const finish = dataUri => {
+      if (reqId !== customAvatarReqId) return;
+      customAvatarDataUri = dataUri;
+      customAvatarState = 'ok';
+      customAvatarError = '';
+      updateAvatarUI();
+      renderHero();
+      if (applySeed && state.style.fromAvatar) extractSeedFromDataUri(dataUri, true);
+      renderOutput(true);
+    };
+    const fail = msg => {
+      if (reqId !== customAvatarReqId) return;
+      customAvatarDataUri = '';
+      customAvatarState = 'error';
+      customAvatarError = msg || 'Could not load image URL';
+      updateAvatarUI();
+      renderHero();
+      renderOutput(true);
+    };
+
+    const tryDirect = () => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          const max = 320;
+          const sc = Math.min(1, max / Math.max(img.width || 1, img.height || 1));
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.width * sc));
+          c.height = Math.max(1, Math.round(img.height * sc));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          finish(c.toDataURL('image/png'));
+        } catch {
+          fail('CORS blocked preview — use dev server or Vercel URL');
+        }
+      };
+      img.onerror = () => fail('Could not load image from URL');
+      img.src = url;
+    };
+
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      fetch('/api/imgdata?src=' + encodeURIComponent(url))
+        .then(async r => {
+          const isJson = (r.headers.get('content-type') || '').includes('application/json');
+          if (!isJson) return tryDirect();
+          const payload = await r.json();
+          if (!r.ok || !payload.dataUri) return fail(payload.error || `Image fetch failed (${r.status})`);
+          finish(payload.dataUri);
+        })
+        .catch(() => tryDirect());
+    } else {
+      tryDirect();
+    }
+  }
+
+  function bindProfileAvatar() {
+    const pickBtn = $('#avatarPickBtn');
+    const fileInput = $('#avatarFileInput');
+    const clearBtn = $('#avatarClearBtn');
+    const dlBtn = $('#avatarDownloadSvgBtn');
+    if (pickBtn && fileInput) {
+      pickBtn.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', async () => {
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+        try {
+          ++customAvatarReqId;
+          customAvatarDataUri = await resizeFileToDataUri(file);
+          customAvatarMode = 'file';
+          customAvatarState = 'ok';
+          customAvatarError = '';
+          state.header.avatarSource = 'custom';
+          state.header.avatarUrl = '';
+          syncInputs();
+          updateAvatarUI();
+          renderHero();
+          if (state.style.fromAvatar) extractSeedFromDataUri(customAvatarDataUri, true);
+          save();
+          renderOutput(true);
+          snackbar('Custom profile photo loaded — click Download SVG to save', 'check_circle');
+        } catch (err) {
+          snackbar(err.message, 'error');
+        } finally {
+          fileInput.value = '';
+        }
+      });
+    }
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        ++customAvatarReqId;
+        clearTimeout(customAvatarTimer);
+        customAvatarDataUri = '';
+        customAvatarMode = 'none';
+        customAvatarState = 'idle';
+        customAvatarError = '';
+        state.header.avatarUrl = '';
+        syncInputs();
+        updateAvatarUI();
+        renderHero();
+        if (state.style.fromAvatar && ghAvatarDataUri) extractSeedFromDataUri(ghAvatarDataUri, true);
+        save();
+        renderOutput(true);
+        snackbar('Cleared custom profile photo', 'delete');
+      });
+    }
+    if (dlBtn) {
+      dlBtn.addEventListener('click', () => {
+        const mode = effectivePreviewMode();
+        const { rows } = Gen.pixelSpecs(state, assetScheme, genRuntime());
+        const findProfileItem = () => {
+          for (const row of rows) {
+            if (row.kind === 'single' && (row.item.widget === 'hero' || row.item.widget === 'bento')) {
+              if (row.item.widget === 'hero' || row.item.localKind === 'profile') return row.item;
+            }
+            if (row.kind === 'mixed') {
+              for (const cell of row.cells) {
+                if (cell.id === 'hero' && cell.item) return cell.item;
+              }
+            }
+          }
+          return null;
+        };
+        const target = findProfileItem() || {
+          widget: 'hero',
+          localFile: 'profile.svg',
+          params: {
+            seed: state.style.seed.replace('#', ''),
+            v: { tonalSpot: 'ts', vibrant: 'vb', expressive: 'ex', fidelity: 'fd', monochrome: 'mo' }[state.style.variant] || 'ts',
+            sf: state.style.surface,
+            dg: state.style.digits,
+            anim: state.style.animate === false ? '0' : undefined,
+            av: state.header.avatarShape,
+            avFit: state.header.avatarFit,
+            avBd: state.header.avatarBorder,
+            hs: state.header.heroStyle,
+            name: state.name || undefined,
+            bio: state.header.bio || undefined,
+          },
+        };
+        const filename = target.localFile || (target.widget === 'bento' ? 'bento.svg' : 'profile.svg');
+        const svg = renderPixelWidget(target, buildPreviewData(), mode);
+        const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+        const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: filename });
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        snackbar(`Saved ${filename}`, 'download_done');
+      });
+    }
+  }
+
   function updateSectionStates() {
     $$('.section[data-section]').forEach(sec => {
       const conf = state[sec.dataset.section];
@@ -680,12 +920,35 @@
     });
     const sw = $('#stackShapeWrap');
     if (sw) sw.hidden = state.skills.style === 'pills';
+    updateAvatarUI();
     updateAboutCount();
   }
 
   function onChange(path, fromUser = true) {
     if (path === 'style.seed' && fromUser) state.style.fromAvatar = false;
-    if (path === 'style.fromAvatar' && state.style.fromAvatar && state.cache.profile) extractAvatar(state.cache.profile.avatar_url);
+    if (path === 'style.fromAvatar' && state.style.fromAvatar) {
+      const activeUri = activeProfileAvatarUri();
+      if (activeUri) extractSeedFromDataUri(activeUri);
+      else if (state.cache.profile) extractAvatar(state.cache.profile.avatar_url, true);
+    }
+    if (path === 'header.avatarSource') {
+      updateAvatarUI();
+      renderHero();
+      if (state.header.avatarSource === 'custom' && (state.header.avatarUrl || '').trim() && customAvatarMode !== 'url') {
+        loadCustomAvatarUrl(state.header.avatarUrl, state.style.fromAvatar);
+      } else if (state.style.fromAvatar) {
+        const activeUri = activeProfileAvatarUri();
+        if (activeUri) extractSeedFromDataUri(activeUri, true);
+      }
+    }
+    if (path === 'header.avatarUrl') {
+      clearTimeout(customAvatarTimer);
+      const u = (state.header.avatarUrl || '').trim();
+      if (u && customAvatarMode === 'file') { customAvatarDataUri = ''; customAvatarMode = 'url'; }
+      customAvatarTimer = setTimeout(() => loadCustomAvatarUrl(state.header.avatarUrl, state.style.fromAvatar), 400);
+      updateAvatarUI();
+    }
+    if (path === 'username' && (state.images.list || []).some(im => im.source === 'github')) renderImages();
     if (path.startsWith('style.')) { applyTheme(); syncInputs(); }
     if (path.endsWith('.enabled') || path === 'skills.style') updateSectionStates();
     if (path === 'about.text') updateAboutCount();
@@ -761,6 +1024,8 @@
     const shapeOpts = SHAPES_META.map(([k, lbl]) => `<option value="${k}">${lbl}</option>`).join('');
     $('#avatarShapeSelect').innerHTML = shapeOpts;
     $('#rankShapeSelect').innerHTML = shapeOpts;
+    $('#rankStyleChips').innerHTML = RANK_STYLES.map(([k, lbl, ic]) =>
+      `<button type="button" class="chip ripple" data-value="${k}"><span class="icon">${ic}</span>${esc(lbl)}</button>`).join('');
     $('#stackShapeSelect').innerHTML = `<option value="mix">Mixed (varied)</option>${shapeOpts}`;
     $('#socialFields').innerHTML = SOCIALS.map(s =>
       `<label class="field field-icon"><span class="icon">${s.icon}</span><span class="field-stack"><span class="field-label">${s.label}</span><input data-bind="socials.links.${s.key}" placeholder="${esc(s.ph)}" spellcheck="false"></span></label>`).join('');
@@ -775,25 +1040,38 @@
       .map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${l}</option>`).join('');
     const sizeOpts = cur => [['sm', 'Small'], ['md', 'Medium'], ['wide', 'Wide'], ['full', 'Full']]
       .map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${l}</option>`).join('');
+    const fitOpts = cur => [['cover', 'Fill (Cover)'], ['contain', 'Fit (Contain)']]
+      .map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${l}</option>`).join('');
+    const ghHandle = (state.username || 'octocat').trim() || 'octocat';
 
     $('#imageList').innerHTML = list.length
       ? list.map((im, i) => {
+        const isGh = im.source === 'github';
         const hasLocal = Boolean(localImages[im.id]);
-        const tag = (im.url || '').trim()
-          ? '<span class="img-tag"><span class="icon">cloud_done</span>Live via Vercel</span>'
-          : hasLocal
-            ? '<span class="img-tag"><span class="icon">folder</span>Local file · upload downloaded SVG to ./assets/</span>'
-            : '<span class="img-tag"><span class="icon">image</span>No image yet</span>';
+        const tag = isGh
+          ? `<span class="img-tag"><span class="icon">auto_awesome</span>Auto · synced with @${esc(ghHandle)}'s GitHub avatar</span>`
+          : (im.url || '').trim()
+            ? '<span class="img-tag"><span class="icon">cloud_done</span>Live via Vercel</span>'
+            : hasLocal
+              ? '<span class="img-tag"><span class="icon">folder</span>Local file · upload downloaded SVG to ./assets/</span>'
+              : '<span class="img-tag"><span class="icon">image</span>No image yet</span>';
         return `<div class="img-item" data-img-id="${esc(im.id)}">
-          <div class="img-item-top">
+          <div class="img-source-row">
+            <div class="btn-group compact-seg">
+              <button type="button" data-img-src="github" class="ripple${isGh ? ' selected' : ''}"><span class="icon">auto_awesome</span>GitHub (Auto)</button>
+              <button type="button" data-img-src="custom" class="ripple${!isGh ? ' selected' : ''}"><span class="icon">image</span>Custom image</button>
+            </div>
+          </div>
+          ${isGh ? '' : `<div class="img-item-top">
             <label class="field field-icon"><span class="icon">link</span><span class="field-stack"><span class="field-label">Image ${i + 1} URL (https://)</span><input data-img-field="url" value="${esc(im.url || '')}" placeholder="https://raw.githubusercontent.com/..." spellcheck="false"></span></label>
             <button type="button" class="btn btn-outlined ripple" data-img-pick title="Pick local file"><span class="icon">upload_file</span>File</button>
             <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden data-img-file>
-          </div>
-          <div class="grid-3">
+          </div>`}
+          <div class="grid-2">
             <label class="field field-select"><span class="field-label">Frame</span><select data-img-field="shape">${frameOpts(im.shape || 'hexagon')}</select></label>
             <label class="field field-select"><span class="field-label">Border</span><select data-img-field="border">${borderOpts(im.border || 'ring')}</select></label>
             <label class="field field-select"><span class="field-label">Size</span><select data-img-field="size">${sizeOpts(im.size || 'md')}</select></label>
+            <label class="field field-select"><span class="field-label">Photo fit</span><select data-img-field="fit">${fitOpts(im.fit || 'cover')}</select></label>
           </div>
           <label class="field"><span class="field-label">Caption (optional)</span><input data-img-field="caption" value="${esc(im.caption || '')}" placeholder="My setup"></label>
           <div class="img-item-actions">
@@ -838,7 +1116,8 @@
       const defaults = ['hexagon', 'cookie', 'clover', 'banner'];
       state.images.list.push({
         id: 'im' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
-        url: '', shape: defaults[state.images.list.length % defaults.length], border: 'ring', size: 'md', caption: '',
+        source: state.images.list.length === 0 ? 'github' : 'custom',
+        url: '', shape: defaults[state.images.list.length % defaults.length], border: 'ring', size: 'md', fit: 'cover', caption: '',
       });
       renderImages(); save(); renderOutput(true);
     });
@@ -868,6 +1147,7 @@
         const hit = findItem(el); if (!hit) return;
         try {
           localImages[hit.item.id] = await resizeFileToDataUri(el.files[0]);
+          hit.item.source = 'custom';
           hit.item.url = '';
           renderImages(); save(); renderOutput(true);
           snackbar('Image loaded — click Download SVG to save framed file', 'check_circle');
@@ -877,6 +1157,13 @@
       updateField(e);
     });
     host.addEventListener('click', async e => {
+      const srcBtn = e.target.closest('[data-img-src]');
+      if (srcBtn) {
+        const hit = findItem(srcBtn); if (!hit) return;
+        hit.item.source = srcBtn.dataset.imgSrc === 'github' ? 'github' : 'custom';
+        renderImages(); save(); renderOutput(true);
+        return;
+      }
       const pick = e.target.closest('[data-img-pick]');
       if (pick) { const hit = findItem(pick); if (hit) $('[data-img-file]', hit.card).click(); return; }
       const del = e.target.closest('[data-img-del]');
@@ -896,19 +1183,31 @@
         const opts = {
           seed: state.style.seed, variant: state.style.variant, surface: state.style.surface,
           mode, anim: state.style.animate !== false,
-          imgFrame: im.shape, border: im.border, size: im.size, caption: im.caption,
+          imgFrame: im.shape, border: im.border, size: im.size, fit: im.fit, caption: im.caption,
         };
         let svg;
-        if ((im.url || '').trim() && (location.protocol === 'http:' || location.protocol === 'https:')) {
+        if (im.source === 'github') {
+          if (ghAvatarDataUri) svg = Widgets.renderImage(ghAvatarDataUri, opts);
+          else if (location.protocol === 'http:' || location.protocol === 'https:') {
+            try {
+              const r = await fetch(`/api/image?${toQs({
+                u: (state.username || 'octocat').trim() || 'octocat',
+                shape: im.shape, bd: im.border, sz: im.size, fit: im.fit, cap: im.caption,
+                seed: state.style.seed.replace('#', ''), mode, sf: state.style.surface,
+              })}`);
+              if (r.ok) svg = await r.text();
+            } catch { /* fallback */ }
+          }
+        } else if ((im.url || '').trim() && (location.protocol === 'http:' || location.protocol === 'https:')) {
           try {
             const r = await fetch(`/api/image?${toQs({
-              src: im.url.trim(), shape: im.shape, bd: im.border, sz: im.size, cap: im.caption,
+              src: im.url.trim(), shape: im.shape, bd: im.border, sz: im.size, fit: im.fit, cap: im.caption,
               seed: state.style.seed.replace('#', ''), mode, sf: state.style.surface,
             })}`);
             if (r.ok) svg = await r.text();
           } catch { /* fallback */ }
         }
-        if (!svg) svg = Widgets.renderImage(localImages[im.id] || '', opts);
+        if (!svg) svg = Widgets.renderImage(im.source === 'github' ? ghAvatarDataUri : (localImages[im.id] || ''), opts);
         const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
         const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: filename });
         document.body.appendChild(a); a.click(); a.remove();
@@ -1047,14 +1346,26 @@
   function renderHero(loading = false) {
     const p = state.cache.profile;
     const shape = $('#avatarShape'), inner = $('#avatarInner');
+    const customImg = state.header.avatarSource === 'custom' && customAvatarDataUri ? customAvatarDataUri : '';
     shape.classList.toggle('loading', loading);
     if (loading) { inner.innerHTML = '<div class="loader"></div>'; return; }
     if (!p) {
-      inner.innerHTML = '<span class="icon fill">person</span>';
+      if (customImg) {
+        const curImg = $('img', inner);
+        if (!curImg || curImg.getAttribute('src') !== customImg) {
+          inner.innerHTML = `<img src="${esc(customImg)}" alt="Custom profile photo">`;
+        }
+      } else {
+        inner.innerHTML = '<span class="icon fill">person</span>';
+      }
       $('#heroChips').innerHTML = '';
       return;
     }
-    inner.innerHTML = `<img src="${esc(p.avatar_url)}" alt="${esc(p.login)}">`;
+    const desiredSrc = customImg || p.avatar_url;
+    const curImg = $('img', inner);
+    if (!curImg || curImg.getAttribute('src') !== desiredSrc) {
+      inner.innerHTML = `<img src="${esc(desiredSrc)}" alt="${esc(p.login)}">`;
+    }
     $('#heroEyebrow').textContent = '@' + p.login;
     $('#heroTitle').innerHTML = `<a href="${esc(p.html_url)}" target="_blank" rel="noopener">${esc(p.name || p.login)}</a>`;
     $('#heroSub').textContent = p.bio || 'No bio yet — write one in the Header section.';
@@ -1157,10 +1468,12 @@
 
     syncInputs();
     renderHero();
+    renderImages();
     renderSkills();
     renderRepos();
-    avatarDataUri = '';
-    extractAvatar(p.avatar_url, state.style.fromAvatar);
+    ghAvatarDataUri = '';
+    const useGhSeed = state.style.fromAvatar && !(state.header.avatarSource === 'custom' && (customAvatarDataUri || (state.header.avatarUrl || '').trim()));
+    extractAvatar(p.avatar_url, useGhSeed);
     save();
     renderOutput(true);
     history.replaceState(null, '', '?u=' + encodeURIComponent(p.login));
@@ -1175,7 +1488,7 @@
         const c = document.createElement('canvas');
         c.width = c.height = 160;
         c.getContext('2d').drawImage(img, 0, 0, 160, 160);
-        avatarDataUri = c.toDataURL('image/jpeg', 0.85);
+        ghAvatarDataUri = c.toDataURL('image/jpeg', 0.85);
         if (applySeed) {
           const seed = M3.seedFromImage(img);
           if (!seed) snackbar('Avatar is mostly grayscale — keeping current colors', 'palette');
@@ -1229,6 +1542,7 @@
     buildNav();
     applyTheme();
     syncInputs();
+    bindProfileAvatar();
     renderImages();
     bindImages();
     renderSkills();
@@ -1281,6 +1595,7 @@
     $('#resetBtn').addEventListener('click', () => {
       if (!confirm('Reset all settings and cached profile?')) return;
       localStorage.removeItem(STORE);
+      localStorage.removeItem(LEGACY_STORE);
       location.href = location.pathname;
     });
     $$('[data-tab]').forEach(b => b.addEventListener('click', () => {
@@ -1292,6 +1607,9 @@
     const qp = new URLSearchParams(location.search).get('u');
     if (qp && (!state.cache.profile || state.cache.profile.login.toLowerCase() !== qp.toLowerCase())) fetchUser(qp);
     else if (state.cache.profile && state.cache.profile.avatar_url) extractAvatar(state.cache.profile.avatar_url, false);
+    if (state.header.avatarSource === 'custom' && (state.header.avatarUrl || '').trim()) {
+      loadCustomAvatarUrl(state.header.avatarUrl, false);
+    }
   }
 
   init();

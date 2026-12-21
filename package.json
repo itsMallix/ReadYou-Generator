@@ -1,5 +1,5 @@
 {
-  "name": "readme-you",
+  "name": "readyou",
   "version": "2.0.0",
   "private": true,
   "description": "Material 3 Expressive / Pixel-style GitHub profile README generator with dynamic SVG widgets for Vercel.",

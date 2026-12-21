@@ -6,7 +6,7 @@
  */
 
 const Widgets = require('../js/widgets.js');
-const { getUserData, getRepoData, fetchExternalImageDataUri, validUser, validRepo } = require('./_github.js');
+const { getUserData, getRepoData, fetchExternalImageDataUri, fetchProfileViews, validUser, validRepo } = require('./_github.js');
 const { getLogos } = require('./_icons.js');
 
 const CACHE_OK = 'public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400';
@@ -66,8 +66,27 @@ module.exports = async function handler(req, res) {
       res.end(JSON.stringify({ logos }));
       return;
     }
+    if (widget === 'imgdata') {
+      const sendJson = (code, body, cache = 'no-store') => {
+        res.statusCode = code;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', cache);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.end(JSON.stringify(body));
+      };
+      const src = cap((q.src || '').trim(), 2048);
+      if (!src) return sendJson(400, { error: 'Missing ?src= parameter.' });
+      try {
+        const dataUri = await fetchExternalImageDataUri(src);
+        return sendJson(200, { dataUri }, CACHE_IMAGE);
+      } catch (err) {
+        const code = err && err.status >= 400 && err.status < 600 ? err.status : 400;
+        return sendJson(code, { error: err.message || 'Could not load image.' });
+      }
+    }
     if (widget === 'image') {
-      const src = (q.src || '').trim();
+      const src = cap((q.src || '').trim(), 2048);
+      const u = (q.u || q.username || '').trim();
       const imgOpts = {
         ...theme,
         imgFrame: cap(q.shape || q.imgFrame, 20),
@@ -76,9 +95,15 @@ module.exports = async function handler(req, res) {
         size: cap(q.size || q.sz, 10),
         fit: cap(q.fit, 10),
       };
-      if (!src) return sendSvg(res, Widgets.renderImage('', imgOpts), 200, CACHE_ERR);
-      const dataUri = await fetchExternalImageDataUri(src);
-      return sendSvg(res, Widgets.renderImage(dataUri, imgOpts), 200, CACHE_IMAGE);
+      if (src) {
+        const dataUri = await fetchExternalImageDataUri(src);
+        return sendSvg(res, Widgets.renderImage(dataUri, imgOpts), 200, CACHE_IMAGE);
+      }
+      if (validUser(u)) {
+        const userData = await getUserData(u, { includeAvatar: true, avatarSize: 320 });
+        return sendSvg(res, Widgets.renderImage(userData.avatarDataUri || '', imgOpts), 200, CACHE_OK);
+      }
+      return sendSvg(res, Widgets.renderImage('', imgOpts), 200, CACHE_ERR);
     }
     if (widget === 'stack') {
       const skillStr = cap(q.skills, 400) || '';
@@ -105,6 +130,18 @@ module.exports = async function handler(req, res) {
     }
     if (widget === 'footer') {
       return sendSvg(res, Widgets.renderFooter({ ...theme, text: cap(q.text, 120), wave: q.wave !== '0', w: cap(q.width || q.cw, 6) }), 200, CACHE_STATIC);
+    }
+    if (widget === 'views' || widget === 'visitor') {
+      const u = (q.u || q.username || '').trim();
+      if (!validUser(u)) {
+        return sendSvg(res, Widgets.renderError('Missing or invalid ?u=username parameter.', theme), 400, CACHE_ERR);
+      }
+      const count = await fetchProfileViews(u, { base: q.base });
+      return sendSvg(res, Widgets.renderViews(count, {
+        ...theme,
+        label: cap(q.label, 32),
+        shape: cap(q.shape, 16),
+      }), 200, 'no-cache, no-store, max-age=0, must-revalidate');
     }
     if (widget === 'about' && !q.u) {
       return sendSvg(res, Widgets.renderAbout({ login: '' }, {
@@ -211,9 +248,22 @@ module.exports = async function handler(req, res) {
       ? new Set(Widgets.parseBentoLayout(rawLy, true).map(x => x.id))
       : null;
     const bentoHas = id => !hideSet.has(id) && (!bentoSet || bentoSet.has(id));
-    const includeAvatar = (widget === 'hero')
-      || (widget === 'bento' && bentoHas('hero') && (q.hs || q.heroStyle) !== 'fetch');
-    const data = await getUserData(u, { includeAvatar });
+    const heroVisible = (widget === 'hero') || (widget === 'bento' && bentoHas('hero'));
+    const customAvatarUrl = heroVisible ? cap((q.avSrc || q.avatar || '').trim(), 2048) : '';
+    const includeAvatar = heroVisible && !customAvatarUrl;
+    const [baseData, customUri] = await Promise.all([
+      getUserData(u, { includeAvatar }),
+      customAvatarUrl ? fetchExternalImageDataUri(customAvatarUrl).catch(() => '') : Promise.resolve(''),
+    ]);
+    let data = baseData;
+    if (customAvatarUrl) {
+      if (customUri) {
+        data = { ...data, avatarDataUri: customUri };
+      } else {
+        const fb = await getUserData(u, { includeAvatar: true }).catch(() => null);
+        if (fb && fb.avatarDataUri) data = { ...data, avatarDataUri: fb.avatarDataUri };
+      }
+    }
 
     // Fetch monochrome logos for languages (liquid/rings) and fetch-style hero
     const logoIds = [];
@@ -244,7 +294,10 @@ module.exports = async function handler(req, res) {
       w: cap(q.width || q.cw, 6),
       h: cap(q.height || q.ch, 6),
       avatarShape: cap(q.av || q.avatarShape, 16),
+      avatarFit: cap(q.avFit || q.avatarFit, 12),
+      avatarBorder: cap(q.avBd || q.avatarBorder, 12),
       rankShape: cap(q.rk || q.rankShape, 16),
+      rankStyle: cap(q.rs || q.rankStyle, 16),
       heroStyle,
       statsStyle: cap(q.ss || q.statsStyle, 12),
       langsStyle,
