@@ -29,6 +29,7 @@
       enabled: true, banner: true, bannerType: 'waving', typing: true,
       quoteEnabled: true, quote: 'Whatever you are, be a good one.',
       heroStyle: 'card', avatarShape: 'hexagon', avatarSource: 'github', avatarUrl: '', avatarFit: 'cover', avatarBorder: 'ring',
+      avatarX: 0, avatarY: 0, avatarZoom: 100,
       rankShape: 'cookie', rankStyle: 'dial',
       greeting: "Hi there 👋, I'm {name}", bio: '',
       lines: 'Developer & open-source enjoyer\nRicing Linux one dotfile at a time\nAlways learning something new ✨',
@@ -58,7 +59,9 @@
   function load() {
     try {
       const raw = localStorage.getItem(STORE) || localStorage.getItem(LEGACY_STORE) || '{}';
-      return merge(clone(DEFAULTS), JSON.parse(raw));
+      const out = merge(clone(DEFAULTS), JSON.parse(raw));
+      if (out.header && out.header.rankStyle === 'capsule') out.header.rankStyle = 'meter';
+      return out;
     } catch { return clone(DEFAULTS); }
   }
   let saveTimer;
@@ -85,6 +88,26 @@
   const logoCache = {};
   const attemptedLogos = new Set();
   const localImages = {}; // runtime map: imageItem.id -> data:image/...;base64,...
+  const remoteImages = {}; // runtime cache: https URL -> data:image/...;base64,...
+  const pendingRemoteImages = new Set();
+
+  function warmRemoteImage(url) {
+    const u = String(url || '').trim();
+    if (!u || !/^https:\/\//i.test(u) || remoteImages[u] || pendingRemoteImages.has(u)) return;
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+    pendingRemoteImages.add(u);
+    fetch('/api/imgdata?src=' + encodeURIComponent(u))
+      .then(async r => {
+        if (!r.ok || !(r.headers.get('content-type') || '').includes('application/json')) return;
+        const payload = await r.json();
+        if (payload && payload.dataUri) {
+          remoteImages[u] = payload.dataUri;
+          renderOutput(true);
+        }
+      })
+      .catch(() => {})
+      .finally(() => pendingRemoteImages.delete(u));
+  }
 
   function hasLocalCustomAvatar() {
     return state.header.avatarSource === 'custom' && customAvatarMode === 'file' && Boolean(customAvatarDataUri);
@@ -321,6 +344,9 @@
       avatarShape: params.av,
       avatarFit: params.avFit,
       avatarBorder: params.avBd,
+      avatarX: params.avX,
+      avatarY: params.avY,
+      avatarZoom: params.avZ,
       rankShape: params.rk,
       rankStyle: params.rs,
       heroStyle: params.hs,
@@ -337,6 +363,9 @@
       border: params.bd,
       size: params.sz,
       caption: params.cap,
+      posX: params.ix,
+      posY: params.iy,
+      zoom: params.iz,
       skills: params.skills || params.os,
       wave: params.wave !== '0',
       logos: logoCache,
@@ -363,7 +392,12 @@
       case 'social': return Widgets.renderSocial(p);
       case 'views': return Widgets.renderViews('1,248', p);
       case 'footer': return Widgets.renderFooter(p);
-      case 'image': return Widgets.renderImage(p.u && !p.src ? ghAvatarDataUri : (localImages[item.localId] || ''), p);
+      case 'image': {
+        const uri = p.u && !p.src
+          ? ghAvatarDataUri
+          : ((p.src && remoteImages[p.src]) || localImages[item.localId] || '');
+        return Widgets.renderImage(uri, p);
+      }
       case 'repo': {
         const found = (state.cache.repos || []).find(r => r.name === p.repo);
         const repo = found
@@ -407,7 +441,13 @@
     const img = document.createElement('img');
     img.alt = it.alt || '';
     img.draggable = false;
-    if (it.widget === 'image' && it.params && (it.params.src || (it.params.u && !ghAvatarDataUri)) && (location.protocol === 'http:' || location.protocol === 'https:')) {
+    if (it.widget === 'image' && it.params && it.params.src && !remoteImages[it.params.src] && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      warmRemoteImage(it.params.src);
+      img.src = `/api/image?${toQs({ ...it.params, mode: previewMode })}`;
+      img.addEventListener('error', () => {
+        img.src = svgBlobUrl(Widgets.renderImage('', widgetOptsFromParams(it.params, previewMode)));
+      }, { once: true });
+    } else if (it.widget === 'image' && it.params && it.params.u && !it.params.src && !ghAvatarDataUri && (location.protocol === 'http:' || location.protocol === 'https:')) {
       img.src = `/api/image?${toQs({ ...it.params, mode: previewMode })}`;
       img.addEventListener('error', () => {
         img.src = svgBlobUrl(Widgets.renderImage('', widgetOptsFromParams(it.params, previewMode)));
@@ -526,11 +566,14 @@
     const md = Gen.build(state, assetScheme, rt);
     const previewMode = effectivePreviewMode();
     const cs = state.cache.stats;
-    // Include full local/remote image metadata so shape/border changes on local uploads repaint immediately
+    // Include full local/remote image metadata so shape/border/position changes repaint immediately
     const imgSig = (state.images && state.images.list || [])
-      .map(im => `${im.id}:${im.source || 'custom'}:${im.shape}:${im.border}:${im.size}:${im.caption}:${im.fit || ''}:${(im.url || '').trim()}:${(localImages[im.id] || '').length}`)
+      .map(im => {
+        const u = (im.url || '').trim();
+        return `${im.id}:${im.source || 'custom'}:${im.shape}:${im.border}:${im.size}:${im.caption}:${im.fit || ''}:${im.posX || 0}:${im.posY || 0}:${im.zoom || 100}:${u}:${(localImages[im.id] || '').length}:${(remoteImages[u] || '').length}`;
+      })
       .join(';');
-    const avSig = `${state.header.avatarSource}:${state.header.avatarFit}:${state.header.avatarBorder}:${ghAvatarDataUri.length}:${customAvatarDataUri.length}`;
+    const avSig = `${state.header.avatarSource}:${state.header.avatarFit}:${state.header.avatarBorder}:${state.header.avatarX || 0}:${state.header.avatarY || 0}:${state.header.avatarZoom || 100}:${ghAvatarDataUri.length}:${customAvatarDataUri.length}`;
     const lySig = `${arrangeMode ? 'A' : 'V'}:${state.style.bentoLayout || ''}`;
     const key = `${md}|${previewMode}|${avSig}|${state.style.renderer}|${Object.keys(logoCache).length}|${imgSig}|${lySig}|${cs ? (cs.hasGraph ? 'g' : 'r') + (cs.totalContributions || 0) : 'n'}`;
     $('#ghUser').textContent = (state.username || 'username').trim() || 'username';
@@ -671,11 +714,18 @@
   }
 
   /* ---------------- bindings ---------------- */
+  function formatRangeVal(val, fmt) {
+    const n = Math.round(Number(val) || 0);
+    if (fmt === 'pos') return (n > 0 ? '+' : '') + n + '%';
+    if (fmt === 'zoom') return n + '%';
+    return String(val);
+  }
   function setRangePct(el) {
-    const pct = ((el.value - el.min) / (el.max - el.min)) * 100;
+    const min = Number(el.min), max = Number(el.max), v = Number(el.value);
+    const pct = max > min ? ((v - min) / (max - min)) * 100 : 0;
     el.style.setProperty('--pct', pct + '%');
-    const out = $(`[data-out="${el.dataset.bind}"]`);
-    if (out) out.textContent = el.value;
+    const out = el.dataset.bind ? $(`[data-out="${el.dataset.bind}"]`) : el.closest('.pos-row')?.querySelector('output');
+    if (out) out.textContent = formatRangeVal(v, el.dataset.fmt);
   }
 
   function syncInputs() {
@@ -868,6 +918,18 @@
         snackbar('Cleared custom profile photo', 'delete');
       });
     }
+    const posResetBtn = $('#avatarPosResetBtn');
+    if (posResetBtn) {
+      posResetBtn.addEventListener('click', () => {
+        state.header.avatarX = 0;
+        state.header.avatarY = 0;
+        state.header.avatarZoom = 100;
+        syncInputs();
+        renderHero();
+        save();
+        renderOutput(true);
+      });
+    }
     if (dlBtn) {
       dlBtn.addEventListener('click', () => {
         const mode = effectivePreviewMode();
@@ -897,6 +959,9 @@
             av: state.header.avatarShape,
             avFit: state.header.avatarFit,
             avBd: state.header.avatarBorder,
+            avX: state.header.avatarX || undefined,
+            avY: state.header.avatarY || undefined,
+            avZ: state.header.avatarZoom && state.header.avatarZoom !== 100 ? state.header.avatarZoom : undefined,
             hs: state.header.heroStyle,
             name: state.name || undefined,
             bio: state.header.bio || undefined,
@@ -947,6 +1012,9 @@
       if (u && customAvatarMode === 'file') { customAvatarDataUri = ''; customAvatarMode = 'url'; }
       customAvatarTimer = setTimeout(() => loadCustomAvatarUrl(state.header.avatarUrl, state.style.fromAvatar), 400);
       updateAvatarUI();
+    }
+    if (path === 'header.avatarX' || path === 'header.avatarY' || path === 'header.avatarZoom' || path === 'header.avatarFit') {
+      renderHero();
     }
     if (path === 'username' && (state.images.list || []).some(im => im.source === 'github')) renderImages();
     if (path.startsWith('style.')) { applyTheme(); syncInputs(); }
@@ -1073,6 +1141,29 @@
             <label class="field field-select"><span class="field-label">Size</span><select data-img-field="size">${sizeOpts(im.size || 'md')}</select></label>
             <label class="field field-select"><span class="field-label">Photo fit</span><select data-img-field="fit">${fitOpts(im.fit || 'cover')}</select></label>
           </div>
+          <div class="pos-box">
+            <div class="sub-label">
+              <span>Photo position &amp; zoom</span>
+              <button type="button" class="btn btn-text ripple" data-img-pos-reset><span class="icon">center_focus_strong</span>Center</button>
+            </div>
+            <div class="pos-grid">
+              <label class="pos-row">
+                <span class="pos-lbl">X</span>
+                <input type="range" class="pos-range" min="-50" max="50" step="1" data-img-field="posX" data-fmt="pos" value="${Math.round(Number(im.posX) || 0)}" aria-label="Image ${i + 1} horizontal position">
+                <output class="pos-val">${formatRangeVal(im.posX || 0, 'pos')}</output>
+              </label>
+              <label class="pos-row">
+                <span class="pos-lbl">Y</span>
+                <input type="range" class="pos-range" min="-50" max="50" step="1" data-img-field="posY" data-fmt="pos" value="${Math.round(Number(im.posY) || 0)}" aria-label="Image ${i + 1} vertical position">
+                <output class="pos-val">${formatRangeVal(im.posY || 0, 'pos')}</output>
+              </label>
+              <label class="pos-row">
+                <span class="pos-lbl">Zoom</span>
+                <input type="range" class="pos-range" min="100" max="250" step="5" data-img-field="zoom" data-fmt="zoom" value="${Math.round(Number(im.zoom) || 100)}" aria-label="Image ${i + 1} zoom">
+                <output class="pos-val">${formatRangeVal(im.zoom || 100, 'zoom')}</output>
+              </label>
+            </div>
+          </div>
           <label class="field"><span class="field-label">Caption (optional)</span><input data-img-field="caption" value="${esc(im.caption || '')}" placeholder="My setup"></label>
           <div class="img-item-actions">
             ${tag}
@@ -1086,6 +1177,7 @@
       : '<p class="empty"><span class="icon">photo_library</span>No custom images added yet.</p>';
     const addBtn = $('#imageAddBtn');
     if (addBtn) addBtn.disabled = list.length >= 4;
+    $$('#imageList input[type="range"]').forEach(setRangePct);
   }
 
   function resizeFileToDataUri(file) {
@@ -1117,7 +1209,7 @@
       state.images.list.push({
         id: 'im' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
         source: state.images.list.length === 0 ? 'github' : 'custom',
-        url: '', shape: defaults[state.images.list.length % defaults.length], border: 'ring', size: 'md', fit: 'cover', caption: '',
+        url: '', shape: defaults[state.images.list.length % defaults.length], border: 'ring', size: 'md', fit: 'cover', posX: 0, posY: 0, zoom: 100, caption: '',
       });
       renderImages(); save(); renderOutput(true);
     });
@@ -1132,7 +1224,9 @@
       const el = e.target;
       if (!el.matches || !el.matches('[data-img-field]')) return;
       const hit = findItem(el); if (!hit) return;
-      hit.item[el.dataset.imgField] = el.value;
+      const val = el.type === 'range' ? Number(el.value) : el.value;
+      hit.item[el.dataset.imgField] = val;
+      if (el.type === 'range') setRangePct(el);
       save();
       if (el.dataset.imgField === 'url') {
         const tag = $('.img-tag', hit.card);
@@ -1157,6 +1251,13 @@
       updateField(e);
     });
     host.addEventListener('click', async e => {
+      const posReset = e.target.closest('[data-img-pos-reset]');
+      if (posReset) {
+        const hit = findItem(posReset); if (!hit) return;
+        hit.item.posX = 0; hit.item.posY = 0; hit.item.zoom = 100;
+        renderImages(); save(); renderOutput(true);
+        return;
+      }
       const srcBtn = e.target.closest('[data-img-src]');
       if (srcBtn) {
         const hit = findItem(srcBtn); if (!hit) return;
@@ -1183,7 +1284,9 @@
         const opts = {
           seed: state.style.seed, variant: state.style.variant, surface: state.style.surface,
           mode, anim: state.style.animate !== false,
-          imgFrame: im.shape, border: im.border, size: im.size, fit: im.fit, caption: im.caption,
+          imgFrame: im.shape, border: im.border, size: im.size, fit: im.fit,
+          posX: im.posX || 0, posY: im.posY || 0, zoom: im.zoom || 100,
+          caption: im.caption,
         };
         let svg;
         if (im.source === 'github') {
@@ -1192,22 +1295,29 @@
             try {
               const r = await fetch(`/api/image?${toQs({
                 u: (state.username || 'octocat').trim() || 'octocat',
-                shape: im.shape, bd: im.border, sz: im.size, fit: im.fit, cap: im.caption,
-                seed: state.style.seed.replace('#', ''), mode, sf: state.style.surface,
+                shape: im.shape, bd: im.border, sz: im.size, fit: im.fit,
+                ix: im.posX || undefined, iy: im.posY || undefined, iz: im.zoom && im.zoom !== 100 ? im.zoom : undefined,
+                cap: im.caption, seed: state.style.seed.replace('#', ''), mode, sf: state.style.surface,
               })}`);
               if (r.ok) svg = await r.text();
             } catch { /* fallback */ }
           }
         } else if ((im.url || '').trim() && (location.protocol === 'http:' || location.protocol === 'https:')) {
-          try {
-            const r = await fetch(`/api/image?${toQs({
-              src: im.url.trim(), shape: im.shape, bd: im.border, sz: im.size, fit: im.fit, cap: im.caption,
-              seed: state.style.seed.replace('#', ''), mode, sf: state.style.surface,
-            })}`);
-            if (r.ok) svg = await r.text();
-          } catch { /* fallback */ }
+          const cached = remoteImages[im.url.trim()];
+          if (cached) {
+            svg = Widgets.renderImage(cached, opts);
+          } else {
+            try {
+              const r = await fetch(`/api/image?${toQs({
+                src: im.url.trim(), shape: im.shape, bd: im.border, sz: im.size, fit: im.fit,
+                ix: im.posX || undefined, iy: im.posY || undefined, iz: im.zoom && im.zoom !== 100 ? im.zoom : undefined,
+                cap: im.caption, seed: state.style.seed.replace('#', ''), mode, sf: state.style.surface,
+              })}`);
+              if (r.ok) svg = await r.text();
+            } catch { /* fallback */ }
+          }
         }
-        if (!svg) svg = Widgets.renderImage(im.source === 'github' ? ghAvatarDataUri : (localImages[im.id] || ''), opts);
+        if (!svg) svg = Widgets.renderImage(im.source === 'github' ? ghAvatarDataUri : (remoteImages[(im.url || '').trim()] || localImages[im.id] || ''), opts);
         const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
         const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: filename });
         document.body.appendChild(a); a.click(); a.remove();
@@ -1343,6 +1453,15 @@
   }
 
   /* ---------------- hero ---------------- */
+  function applyHeroImgStyle(imgEl) {
+    if (!imgEl) return;
+    const x = Number(state.header.avatarX) || 0;
+    const y = Number(state.header.avatarY) || 0;
+    const z = Math.max(100, Number(state.header.avatarZoom) || 100) / 100;
+    imgEl.style.objectFit = state.header.avatarFit === 'contain' ? 'contain' : 'cover';
+    imgEl.style.transform = (x || y || z !== 1) ? `translate(${(x * 0.7).toFixed(1)}%, ${(y * 0.7).toFixed(1)}%) scale(${z.toFixed(2)})` : '';
+  }
+
   function renderHero(loading = false) {
     const p = state.cache.profile;
     const shape = $('#avatarShape'), inner = $('#avatarInner');
@@ -1351,10 +1470,12 @@
     if (loading) { inner.innerHTML = '<div class="loader"></div>'; return; }
     if (!p) {
       if (customImg) {
-        const curImg = $('img', inner);
+        let curImg = $('img', inner);
         if (!curImg || curImg.getAttribute('src') !== customImg) {
           inner.innerHTML = `<img src="${esc(customImg)}" alt="Custom profile photo">`;
+          curImg = $('img', inner);
         }
+        applyHeroImgStyle(curImg);
       } else {
         inner.innerHTML = '<span class="icon fill">person</span>';
       }
@@ -1362,10 +1483,12 @@
       return;
     }
     const desiredSrc = customImg || p.avatar_url;
-    const curImg = $('img', inner);
+    let curImg = $('img', inner);
     if (!curImg || curImg.getAttribute('src') !== desiredSrc) {
       inner.innerHTML = `<img src="${esc(desiredSrc)}" alt="${esc(p.login)}">`;
+      curImg = $('img', inner);
     }
+    applyHeroImgStyle(curImg);
     $('#heroEyebrow').textContent = '@' + p.login;
     $('#heroTitle').innerHTML = `<a href="${esc(p.html_url)}" target="_blank" rel="noopener">${esc(p.name || p.login)}</a>`;
     $('#heroSub').textContent = p.bio || 'No bio yet — write one in the Header section.';

@@ -36,16 +36,16 @@ npm run dev
 
 | Endpoint | Required params | Notes |
 | --- | --- | --- |
-| `/api/bento` | `u` | Full Pixel bento. Optional: `frame=1`, `hide=hero,stats,langs,streak,quote,about`, `quote`, `about` (`\|`-separated), `aboutTitle`, `name`, `bio`, `av`, `avSrc`, `avFit`, `avBd`, `rk`, `rs` (`dial\|arc\|liquid\|impulse\|capsule\|matrix\|crest`) |
-| `/api/hero` | `u` | Profile squircle card with customizable avatar (`av`, `avSrc` custom HTTPS image, `avFit=cover\|contain`, `avBd=ring\|double\|none`) |
-| `/api/side` | `u` | Rank & stars trio (`rk` 18 M3 shapes, `rs=dial\|arc\|liquid\|impulse\|capsule\|matrix\|crest`) |
+| `/api/bento` | `u` | Full Pixel bento. Optional: `frame=1`, `hide=hero,stats,langs,streak,quote,about`, `quote`, `about` (`\|`-separated), `aboutTitle`, `name`, `bio`, `av`, `avSrc`, `avFit`, `avBd`, `avX`, `avY`, `avZ`, `rk`, `rs` (`dial\|arc\|meter\|liquid\|impulse\|matrix\|crest`) |
+| `/api/hero` | `u` | Profile squircle card with customizable avatar (`av`, `avSrc` custom HTTPS image, `avFit=cover\|contain`, `avBd=ring\|double\|none`, `avX`/`avY` `-50..50`, `avZ` `100..250`) |
+| `/api/side` | `u` | Rank & stars trio (`rk` 18 M3 shapes, `rs=dial\|arc\|meter\|liquid\|impulse\|matrix\|crest`) |
 | `/api/stats` | `u` | 2×2 expressive stats grid |
 | `/api/langs` | `u` | Battery-style stacked shape top languages |
 | `/api/streak` | `u` | Media-player streak/activity + heatmap |
 | `/api/quote` | `u` or `quote` | Expressive quote card (`cw` optional width) |
 | `/api/about` | `about` | Checklist card (`\|`-separated items, `title`, `cw`) |
 | `/api/stack` | `skills` | Comma-separated skill IDs (`title`, `st=pills\|tiles\|icons`, `sh=mix\|<shape>`) |
-| `/api/image` | `src` or `u` | Framed photo card — auto GitHub avatar (`u`) or custom HTTPS image (`src`) (`shape`, `bd=ring\|none\|double\|card`, `sz=sm\|md\|wide\|full`, `fit=cover\|contain`, `cap`) |
+| `/api/image` | `src` or `u` | Framed photo card — auto GitHub avatar (`u`) or custom HTTPS image (`src`) (`shape`, `bd=ring\|none\|double\|card`, `sz=sm\|md\|wide\|full`, `fit=cover\|contain`, `ix`/`iy` `-50..50`, `iz` `100..250`, `cap`) |
 | `/api/graph` | `u` | Full-width contribution dot heatmap / top repos activity |
 | `/api/icons` | `i` | JSON monochrome Simple Icons `<path>` map |
 | `/api/repo` | `u`, `repo` | Pinned repository card |

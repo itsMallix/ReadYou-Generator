@@ -453,6 +453,29 @@ body[data-renderer="classic"] #sec-style .list .list-item:first-child { border-b
 .avatar-custom-inputs { display: flex; flex-direction: column; gap: 10px; padding-top: 2px; }
 .avatar-custom-inputs[hidden], #avatarDownloadSvgBtn[hidden], #avatarClearBtn[hidden] { display: none; }
 .img-source-row { display: flex; flex-direction: column; gap: 6px; }
+.pos-box {
+  display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--r-md);
+  background: var(--md-surface-container-low);
+}
+.pos-box .sub-label { padding: 0; margin: 0; min-height: 24px; font-size: 12px; }
+.pos-box .btn-text { height: 26px; padding: 0 8px; font-size: 12px; gap: 4px; }
+.pos-box .btn-text .icon { font-size: 16px; }
+.pos-grid { display: flex; flex-direction: column; gap: 4px; }
+.pos-row { display: grid; grid-template-columns: 36px 1fr 44px; align-items: center; gap: 10px; }
+.pos-lbl { font-size: 11.5px; font-weight: 600; color: var(--md-on-surface-variant); }
+.pos-val {
+  font-family: var(--font-mono); font-size: 11px; font-weight: 600; text-align: right;
+  color: var(--md-on-surface); font-variant-numeric: tabular-nums;
+}
+input[type="range"].pos-range { height: 26px; min-width: 60px; }
+input[type="range"].pos-range::-webkit-slider-runnable-track {
+  height: 8px; border-radius: 4px;
+  background: linear-gradient(to right, var(--md-primary) 0 calc(var(--pct) - 4px), transparent calc(var(--pct) - 4px) calc(var(--pct) + 4px), var(--md-secondary-container) calc(var(--pct) + 4px));
+}
+input[type="range"].pos-range::-webkit-slider-thumb { width: 4px; height: 22px; margin-top: -7px; border-radius: 2px; }
+input[type="range"].pos-range::-moz-range-track { height: 8px; border-radius: 4px; }
+input[type="range"].pos-range::-moz-range-progress { height: 8px; border-radius: 4px 2px 2px 4px; }
+input[type="range"].pos-range::-moz-range-thumb { width: 4px; height: 22px; box-shadow: 0 0 0 3px var(--md-surface-container-low); }
 
 .info-banner, .deploy-note {
   display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--r-md);

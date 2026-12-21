@@ -21,7 +21,7 @@
   const VARIANT_ALIAS = { ts: 'tonalSpot', vb: 'vibrant', ex: 'expressive', fd: 'fidelity', mo: 'monochrome' };
   const SHAPES = ['cookie', 'hexagon', 'clover', 'flower', 'burst', 'softburst', 'star4', 'shield', 'leaf', 'droplet', 'bun', 'pentagon', 'octagon', 'squircle', 'circle', 'arch', 'gem', 'pill'];
   const SPIN_SHAPES = new Set(['cookie', 'burst', 'softburst', 'flower', 'clover', 'star4']);
-  const RANK_STYLE_IDS = new Set(['dial', 'arc', 'liquid', 'impulse', 'capsule', 'matrix', 'crest']);
+  const RANK_STYLE_IDS = new Set(['dial', 'arc', 'meter', 'liquid', 'impulse', 'matrix', 'crest']);
   const SAFE_PATH_RE = /^M[0-9eE.,+\-\sAaCcHhLlMmQqSsTtVvZz]+$/;
 
   /* ---------------- utilities ---------------- */
@@ -117,6 +117,108 @@
   function safeDataUri(uri) {
     const s = String(uri || '').trim();
     return /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s) ? s : '';
+  }
+
+  /* ---------------- Natural image dimensions from base64 data URI (zero deps) ---------------- */
+  const DIM_CACHE = new Map();
+  function decodeB64Prefix(b64, maxBytes = 98304) {
+    const maxChars = Math.min(b64.length, Math.ceil(maxBytes / 3) * 4);
+    const slice = b64.slice(0, maxChars - (maxChars % 4));
+    if (typeof Buffer !== 'undefined') return Buffer.from(slice, 'base64');
+    const bin = atob(slice);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function parseImageDims(uri) {
+    if (!uri) return null;
+    const key = `${uri.length}:${uri.slice(0, 64)}:${uri.slice(-24)}`;
+    if (DIM_CACHE.has(key)) return DIM_CACHE.get(key);
+    const comma = uri.indexOf(',');
+    if (comma < 0) return null;
+    let res = null;
+    try {
+      const b = decodeB64Prefix(uri.slice(comma + 1));
+      if (b.length >= 24 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) {
+        // PNG
+        res = {
+          w: ((b[16] << 24) | (b[17] << 16) | (b[18] << 8) | b[19]) >>> 0,
+          h: ((b[20] << 24) | (b[21] << 16) | (b[22] << 8) | b[23]) >>> 0,
+        };
+      } else if (b.length >= 10 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) {
+        // GIF
+        res = { w: b[6] | (b[7] << 8), h: b[8] | (b[9] << 8) };
+      } else if (b.length >= 30 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46
+        && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) {
+        // WebP
+        const c3 = b[15];
+        if (b[12] === 0x56 && b[13] === 0x50 && b[14] === 0x38) {
+          if (c3 === 0x20) {
+            res = { w: (b[26] | (b[27] << 8)) & 0x3fff, h: (b[28] | (b[29] << 8)) & 0x3fff };
+          } else if (c3 === 0x4C) {
+            const bits = (b[21] | (b[22] << 8) | (b[23] << 16) | (b[24] << 24)) >>> 0;
+            res = { w: (bits & 0x3fff) + 1, h: ((bits >>> 14) & 0x3fff) + 1 };
+          } else if (c3 === 0x58) {
+            res = { w: (b[24] | (b[25] << 8) | (b[26] << 16)) + 1, h: (b[27] | (b[28] << 8) | (b[29] << 16)) + 1 };
+          }
+        }
+      } else if (b.length >= 4 && b[0] === 0xFF && b[1] === 0xD8) {
+        // JPEG
+        let i = 2;
+        while (i + 3 < b.length) {
+          if (b[i] !== 0xFF) { i++; continue; }
+          while (i < b.length && b[i] === 0xFF) i++;
+          if (i >= b.length) break;
+          const m = b[i++];
+          if (m === 0xD9 || m === 0xDA) break;
+          if ((m >= 0xD0 && m <= 0xD8) || m === 0x01) continue;
+          if (i + 1 >= b.length) break;
+          const segLen = (b[i] << 8) | b[i + 1];
+          if (segLen < 2) break;
+          const isSof = (m >= 0xC0 && m <= 0xC3) || (m >= 0xC5 && m <= 0xC7) || (m >= 0xC9 && m <= 0xCB) || (m >= 0xCD && m <= 0xCF);
+          if (isSof && i + 6 < b.length) {
+            res = { h: (b[i + 3] << 8) | b[i + 4], w: (b[i + 5] << 8) | b[i + 6] };
+            break;
+          }
+          i += segLen;
+        }
+      }
+      if (!res || !(res.w > 0 && res.h > 0 && res.w <= 32768 && res.h <= 32768)) res = null;
+    } catch {
+      res = null;
+    }
+    if (DIM_CACHE.size >= 80) {
+      const first = DIM_CACHE.keys().next().value;
+      if (first !== undefined) DIM_CACHE.delete(first);
+    }
+    DIM_CACHE.set(key, res);
+    return res;
+  }
+
+  /** Draw a positioned & zoomed <image> centered at (0,0) inside a clip frame of size fw x fh.
+      posX/posY in [-50, 50] (+ moves image right/down); zoom in [100, 250] (%). */
+  function drawFramedImage(uri, fw, fh, { fit = 'cover', posX = 0, posY = 0, zoom = 100 } = {}) {
+    const px = clamp(Number(posX) || 0, -50, 50);
+    const py = clamp(Number(posY) || 0, -50, 50);
+    const z = clamp(Number(zoom) || 100, 100, 250) / 100;
+    const isContain = fit === 'contain';
+    const dims = parseImageDims(uri);
+    if (!dims && px === 0 && py === 0 && z === 1) {
+      const par = isContain ? 'xMidYMid meet' : 'xMidYMid slice';
+      return `<image href="${uri}" x="${(-fw / 2).toFixed(1)}" y="${(-fh / 2).toFixed(1)}" width="${fw.toFixed(1)}" height="${fh.toFixed(1)}" preserveAspectRatio="${par}"/>`;
+    }
+    const natW = dims ? dims.w : fw;
+    const natH = dims ? dims.h : fh;
+    const baseScale = isContain ? Math.min(fw / natW, fh / natH) : Math.max(fw / natW, fh / natH);
+    const rw = natW * baseScale * z;
+    const rh = natH * baseScale * z;
+    const maxPanX = Math.max(fw * 0.35, (rw - fw) / 2);
+    const maxPanY = Math.max(fh * 0.35, (rh - fh) / 2);
+    const dx = (px / 50) * maxPanX;
+    const dy = (py / 50) * maxPanY;
+    const par = dims ? 'xMidYMid meet' : (isContain ? 'xMidYMid meet' : 'xMidYMid slice');
+    return `<image href="${uri}" x="${(dx - rw / 2).toFixed(1)}" y="${(dy - rh / 2).toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}" preserveAspectRatio="${par}"/>`;
   }
 
   /* ---------------- 12 M3 Expressive shape paths (centered at 0,0) ---------------- */
@@ -635,7 +737,7 @@
       const id = uid(`fh-${handle}-${P.card}`);
       const ax = w - 104, ay = h / 2, ar = 62;
       const avShape = normShape(opts.avatarShape, 'hexagon');
-      const avPar = opts.avatarFit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice';
+      const avImgOpts = { fit: opts.avatarFit, posX: opts.avatarX, posY: opts.avatarY, zoom: opts.avatarZoom };
       const avBorder = ['ring', 'double', 'none'].includes(opts.avatarBorder) ? opts.avatarBorder : 'ring';
       const imgW = avShape === 'pill' ? ar * 2.36 : ar * 2;
       parts.push(`<defs><clipPath id="${id}-av">${shapeEl(avShape, ar, '#fff')}</clipPath></defs>`);
@@ -643,7 +745,7 @@
       if (avBorder === 'ring') parts.push(shapeEl(avShape, ar + 4, P.a1, 'opacity="0.9"'));
       else if (avBorder === 'double') parts.push(`<g transform="translate(5,5)">${shapeEl(avShape, ar, P.a1, 'opacity="0.58"')}</g>`);
       parts.push(shapeEl(avShape, ar, P.cardAlt));
-      if (av) parts.push(`<g clip-path="url(#${id}-av)"><image href="${av}" x="${(-imgW / 2).toFixed(1)}" y="${-ar}" width="${imgW.toFixed(1)}" height="${ar * 2}" preserveAspectRatio="${avPar}"/></g>`);
+      if (av) parts.push(`<g clip-path="url(#${id}-av)">${drawFramedImage(av, imgW, ar * 2, avImgOpts)}</g>`);
       else parts.push(icon('github', 0, 0, 44, P.a1));
       parts.push('</g>');
     }
@@ -657,7 +759,7 @@
     const handle = '@' + (data.login || 'username');
     const avatar = safeDataUri(data.avatarDataUri);
     const avShape = normShape(opts.avatarShape, 'hexagon');
-    const avPar = opts.avatarFit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice';
+    const avImgOpts = { fit: opts.avatarFit, posX: opts.avatarX, posY: opts.avatarY, zoom: opts.avatarZoom };
     const avBorder = ['ring', 'double', 'none'].includes(opts.avatarBorder) ? opts.avatarBorder : 'ring';
     const spin = anim && avBorder === 'ring' && SPIN_SHAPES.has(avShape) ? ' class="spin-slow"' : '';
     const rawName = opts.name || data.name || data.login || 'username';
@@ -678,7 +780,7 @@
         `<defs><clipPath id="${id}-av">${shapeEl(avShape, ar, '#fff')}</clipPath>`,
         `<clipPath id="${id}-bg"><rect width="${w}" height="${h}" rx="32"/></clipPath></defs>`,
         `<g clip-path="url(#${id}-bg)"><rect width="${w}" height="${h}" rx="32" fill="${P.card}"/>`,
-        `<g transform="translate(${acx},${acy})">${borderSvg}${shapeEl(avShape, ar, P.cardAlt)}${avatar ? `<g clip-path="url(#${id}-av)"><image href="${avatar}" x="${(-imgW / 2).toFixed(1)}" y="${-ar}" width="${imgW.toFixed(1)}" height="${ar * 2}" preserveAspectRatio="${avPar}"/></g>` : `<text y="11" text-anchor="middle" font-family="${FONT_DISP}" font-size="30" font-weight="800" fill="${P.a1}">${initial}</text>`}</g>`,
+        `<g transform="translate(${acx},${acy})">${borderSvg}${shapeEl(avShape, ar, P.cardAlt)}${avatar ? `<g clip-path="url(#${id}-av)">${drawFramedImage(avatar, imgW, ar * 2, avImgOpts)}</g>` : `<text y="11" text-anchor="middle" font-family="${FONT_DISP}" font-size="30" font-weight="800" fill="${P.a1}">${initial}</text>`}</g>`,
         `<g transform="translate(${acx - 30},${acy - 28})"><circle r="12" fill="${P.card}"/><circle r="9.5" fill="${P.c1}"/>${icon('github', 0, 0, 11, P.a1)}</g>`,
         `<g transform="translate(${((w - pill.w) / 2).toFixed(1)},110)">${pill.svg}</g>`,
         `<text x="${w / 2}" y="158" text-anchor="middle" font-family="${FONT_DISP}" font-size="19" font-weight="800" fill="${P.ink}">${esc(name)}</text>`,
@@ -718,7 +820,7 @@
       borderSvg,
       shapeEl(avShape, ar, P.cardAlt),
       avatar
-        ? `<g clip-path="url(#${id}-av)"><image href="${avatar}" x="${(-imgW / 2).toFixed(1)}" y="${-ar}" width="${imgW.toFixed(1)}" height="${ar * 2}" preserveAspectRatio="${avPar}"/></g>`
+        ? `<g clip-path="url(#${id}-av)">${drawFramedImage(avatar, imgW, ar * 2, avImgOpts)}</g>`
         : `<text y="15" text-anchor="middle" font-family="${FONT_DISP}" font-size="${snug ? 36 : 44}" font-weight="800" fill="${P.a1}">${initial}</text>`,
       '</g>',
       `<g transform="translate(${acx - ar + 12},${acy - ar + 12})"><circle r="14" fill="${P.card}"/><circle r="11.5" fill="${P.c1}"/>${icon('github', 0, 0, 13, P.a1)}</g>`,
@@ -771,6 +873,29 @@
     return out.join('');
   }
 
+  /** Semi-circular speedometer arc with a crisp indicator knob at the active tip (centered at 0,0). */
+  function meterGauge(r, sw, pct, track, fill, knobOuter, knobInner, spanDeg = 200) {
+    const p = clamp(pct, 0.04, 1);
+    const startDeg = 270 - spanDeg / 2;
+    const endDeg = startDeg + spanDeg;
+    const valDeg = startDeg + spanDeg * p;
+    const arcD = (a0Deg, a1Deg) => {
+      const a0 = (a0Deg * Math.PI) / 180, a1 = (a1Deg * Math.PI) / 180;
+      const x0 = r * Math.cos(a0), y0 = r * Math.sin(a0);
+      const x1 = r * Math.cos(a1), y1 = r * Math.sin(a1);
+      const large = Math.abs(a1Deg - a0Deg) > 180 ? 1 : 0;
+      return `M${x0.toFixed(1)},${y0.toFixed(1)}A${r.toFixed(1)},${r.toFixed(1)} 0 ${large} 1 ${x1.toFixed(1)},${y1.toFixed(1)}`;
+    };
+    const vr = (valDeg * Math.PI) / 180;
+    const kx = r * Math.cos(vr), ky = r * Math.sin(vr);
+    return [
+      `<path d="${arcD(startDeg, endDeg)}" fill="none" stroke="${track}" stroke-width="${sw}" stroke-linecap="round"/>`,
+      `<path d="${arcD(startDeg, valDeg)}" fill="none" stroke="${fill}" stroke-width="${sw}" stroke-linecap="round"/>`,
+      `<circle cx="${kx.toFixed(1)}" cy="${ky.toFixed(1)}" r="${(sw * 0.72).toFixed(1)}" fill="${knobOuter}"/>`,
+      `<circle cx="${kx.toFixed(1)}" cy="${ky.toFixed(1)}" r="${(sw * 0.44).toFixed(1)}" fill="${knobInner}"/>`,
+    ].join('');
+  }
+
   /** Renders the Rank card in 7 expressive variants (Pixel / Android 16 / Caelestia / Illogical Impulse / Nothing). */
   function drawRankTile(tw, th, rank, rShape, style, P, anim, dStyle, id, wide = false) {
     const spin = anim && SPIN_SHAPES.has(rShape) ? ' class="spin-slow"' : '';
@@ -820,19 +945,19 @@
         }
         return out.join('');
       }
-      if (style === 'capsule') {
-        out.push(`<defs><clipPath id="${id}-wc"><rect width="${tw.toFixed(1)}" height="${th}" rx="34"/></clipPath></defs>`);
-        out.push(`<g clip-path="url(#${id}-wc)"><rect width="${tw.toFixed(1)}" height="${th}" rx="34" fill="${P.c1}"/>`);
-        out.push(`<g transform="translate(${(tw - 24).toFixed(1)},${cy + 14})">${shapeEl(rShape, 56, P.a1, 'opacity="0.18"')}</g>`);
-        const bw = 82, bh = th - 24;
-        out.push(`<rect x="12" y="12" width="${bw}" height="${bh}" rx="26" fill="${P.a1}"/>`);
-        out.push(drawDigits(rank.label, 12 + bw / 2, cy - 18, 36, P.onA1, 'center', 4.5, dStyle));
-        const rx = 12 + bw + 16;
-        const badge = pillChip(rx, 20, 24, `RANK · ${rank.tier}`, P.card, P.ink, 'sparkle', null, P.a1);
-        out.push(badge.svg);
-        out.push(`<text x="${rx + 2}" y="${cy + 6}" font-family="${FONT_UI}" font-size="12" font-weight="600" fill="${P.onC1}" opacity="0.82">${rank.top} · ${pctInt}% score</text>`);
-        out.push(wavyProgress(rx, th - 26, Math.max(60, tw - rx - 20), rank.pct, P, id + '-cpw', anim, { amp: 3, strokeWidth: 3, thumb: false, color: P.a1, track: P.card }));
-        out.push('</g>');
+      if (style === 'meter') {
+        const rr = Math.min(42, cy - 12), cx = 24 + rr, my = cy + 12;
+        const dh = rank.label.length > 1 ? 22 : 28;
+        out.push(`<rect width="${tw.toFixed(1)}" height="${th}" rx="32" fill="${P.card}"/>`);
+        out.push(`<g transform="translate(${cx},${my})">${meterGauge(rr, 8.5, rank.pct, P.well, P.a1, P.card, P.a4, 204)}${drawDigits(rank.label, 0, -dh * 0.65, dh, P.ink, 'center', 4.3, dStyle)}</g>`);
+        const rx = cx + rr + 18, barW = Math.max(64, tw - rx - 22);
+        out.push(`<g transform="translate(${rx + 7},${cy - 22})">${shapeEl(rShape, 6.5, P.a4)}</g>`);
+        out.push(`<text x="${rx + 20}" y="${cy - 18}" font-family="${FONT_UI}" font-size="10.5" font-weight="800" letter-spacing="1.4" fill="${P.muted}">RANK · ${pctInt}%</text>`);
+        out.push(`<text x="${rx}" y="${cy + 7}" font-family="${FONT_DISP}" font-size="21" font-weight="800" fill="${P.ink}">${rank.tier}</text>`);
+        const fillW = Math.max(12, barW * rank.pct);
+        out.push(`<rect x="${rx}" y="${cy + 20}" width="${barW.toFixed(1)}" height="8" rx="4" fill="${P.well}"/>`);
+        out.push(`<rect x="${rx}" y="${cy + 20}" width="${fillW.toFixed(1)}" height="8" rx="4" fill="${P.a1}"/>`);
+        out.push(`<circle cx="${(rx + fillW - 4).toFixed(1)}" cy="${cy + 24}" r="3.5" fill="${P.a4}"/>`);
         return out.join('');
       }
       if (style === 'matrix') {
@@ -923,17 +1048,17 @@
       return out.join('');
     }
 
-    if (style === 'capsule') {
-      out.push(`<defs><clipPath id="${id}-cp"><rect width="${tw.toFixed(1)}" height="${th}" rx="34"/></clipPath></defs>`);
-      out.push(`<g clip-path="url(#${id}-cp)"><rect width="${tw.toFixed(1)}" height="${th}" rx="34" fill="${P.c1}"/>`);
-      out.push(`<g transform="translate(${(tw - 18).toFixed(1)},24)">${shapeEl(rShape, 48, P.a1, 'opacity="0.22"')}</g>`);
-      const topTag = pillChip(14, 14, 22, 'RANK', P.a1, P.onA1);
-      out.push(topTag.svg);
-      const dh = tw < 145 ? 36 : 42;
-      out.push(drawDigits(rank.label, 18, 46, dh, P.onC1, 'left', 4.6, dStyle));
-      out.push(`<text x="${(tw - 16).toFixed(1)}" y="${th - 32}" text-anchor="end" font-family="${FONT_UI}" font-size="9.5" font-weight="800" letter-spacing="1" fill="${P.onC1}" opacity="0.78">${rank.tier}</text>`);
-      out.push(wavyProgress(16, th - 16, tw - 32, rank.pct, P, id + '-cpw', anim, { amp: 2.8, strokeWidth: 2.8, thumb: false, color: P.a1, track: P.card }));
-      out.push('</g>');
+    if (style === 'meter') {
+      const rr = Math.min(tw / 2 - 18, th / 2 - 22, 46);
+      const my = cy + 12;
+      const dh = rank.label.length > 1 ? 24 : 30;
+      out.push(`<rect width="${tw.toFixed(1)}" height="${th}" rx="32" fill="${P.card}"/>`);
+      out.push(`<g transform="translate(${(cx - 22).toFixed(1)},21)">${shapeEl(rShape, 5.5, P.a4)}</g>`);
+      out.push(`<text x="${(cx - 10).toFixed(1)}" y="24.5" font-family="${FONT_UI}" font-size="9.5" font-weight="800" letter-spacing="1.4" fill="${P.muted}">RANK</text>`);
+      out.push(`<g transform="translate(${cx.toFixed(1)},${my.toFixed(1)})">${meterGauge(rr, 8.5, rank.pct, P.well, P.a1, P.card, P.a4, 204)}${drawDigits(rank.label, 0, -dh * 0.65, dh, P.ink, 'center', 4.4, dStyle)}</g>`);
+      const pw = Math.min(tw - 22, 92);
+      out.push(`<rect x="${(cx - pw / 2).toFixed(1)}" y="${th - 31}" width="${pw}" height="21" rx="10.5" fill="${P.c1}"/>`);
+      out.push(`<text x="${cx.toFixed(1)}" y="${th - 17}" text-anchor="middle" font-family="${FONT_MONO}" font-size="9" font-weight="800" letter-spacing="0.8" fill="${P.onC1}">${rank.tier} · ${pctInt}%</text>`);
       return out.join('');
     }
 
@@ -990,7 +1115,8 @@
   function blockHeroSide(w, h, data, opts, P, anim, dStyle) {
     const rank = computeRank(data);
     const rShape = normShape(opts.rankShape, 'cookie');
-    const rStyle = RANK_STYLE_IDS.has(opts.rankStyle) ? opts.rankStyle : 'dial';
+    const rawStyle = opts.rankStyle === 'capsule' ? 'meter' : opts.rankStyle;
+    const rStyle = RANK_STYLE_IDS.has(rawStyle) ? rawStyle : 'dial';
     const id = uid(`sd-${data.login}-${w}-${rStyle}-${rShape}-${P.card}`);
     const effDigits = rStyle === 'matrix' ? 'dots' : dStyle;
     const tileStroke = (rStyle === 'impulse' || rStyle === 'matrix') ? ` stroke="${P.line}" stroke-width="1.3"` : '';
@@ -2030,7 +2156,7 @@
     return wrapSvg(w, h, text, parts.join(''), { anim, P });
   }
 
-  /** Framed custom image widget (12 M3 Expressive shapes + wide Caelestia media banner). */
+  /** Framed custom image widget (18 M3 Expressive shapes + wide Caelestia media banner, with pan & zoom). */
   function renderImage(imageDataUri, opts = {}) {
     const { P, anim } = themeFrom(opts);
     const uri = safeDataUri(imageDataUri);
@@ -2040,7 +2166,7 @@
     const border = ['ring', 'none', 'double', 'card'].includes(opts.border) ? opts.border : 'ring';
     const caption = truncate(stripMd(opts.caption || ''), 280, 13);
     const sizeKey = opts.size || 'md';
-    const par = opts.fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice';
+    const imgPosOpts = { fit: opts.fit, posX: opts.posX, posY: opts.posY, zoom: opts.zoom };
     const id = uid(`img-${shape}-${border}-${sizeKey}-${caption}-${P.card}`);
 
     if (isBanner) {
@@ -2056,7 +2182,7 @@
       if (border === 'double') out.push(`<rect x="6" y="6" width="${w - 6}" height="${h - 6}" rx="32" fill="${P.c1}"/>`);
       if (border === 'ring') out.push(`<rect width="${w}" height="${h}" rx="34" fill="${P.a1}"/>`);
       out.push(`<g clip-path="url(#${id}-c)"><rect x="${pad}" y="${pad}" width="${iw}" height="${ih}" fill="${P.cardAlt}"/>`);
-      if (uri) out.push(`<image href="${uri}" x="${pad}" y="${pad}" width="${iw}" height="${ih}" preserveAspectRatio="${par}"/>`);
+      if (uri) out.push(`<g transform="translate(${(pad + iw / 2).toFixed(1)},${(pad + ih / 2).toFixed(1)})">${drawFramedImage(uri, iw, ih, imgPosOpts)}</g>`);
       else out.push(icon('image', w / 2, h / 2 - (caption ? 10 : 0), 46, P.muted));
       if (caption) {
         out.push(`<rect x="${pad}" y="${pad}" width="${iw}" height="${ih}" fill="url(#${id}-g)"/>`);
@@ -2092,7 +2218,7 @@
     if (border === 'ring') out.push(`<g transform="translate(${cx},${cy})${frameRot}">${rEl(P.a1, spin)}</g>`);
     out.push(`<g transform="translate(${cx},${cy})${frameRot}">`);
     out.push(fEl(P.cardAlt));
-    if (uri) out.push(`<g clip-path="url(#${id}-c)"><g${innerRot}><image href="${uri}" x="${-imgSpan / 2}" y="${-imgSpan / 2}" width="${imgSpan}" height="${imgSpan}" preserveAspectRatio="${par}"/></g></g>`);
+    if (uri) out.push(`<g clip-path="url(#${id}-c)"><g${innerRot}>${drawFramedImage(uri, imgSpan, imgSpan, imgPosOpts)}</g></g>`);
     else out.push(`<g${innerRot}>${icon('image', 0, 0, Math.round(r * 0.55), P.muted)}</g>`);
     out.push('</g>');
 

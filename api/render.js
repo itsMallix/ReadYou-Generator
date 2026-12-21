@@ -94,6 +94,9 @@ module.exports = async function handler(req, res) {
         caption: cap(q.caption || q.cap, 80),
         size: cap(q.size || q.sz, 10),
         fit: cap(q.fit, 10),
+        posX: cap(q.ix ?? q.posX, 6),
+        posY: cap(q.iy ?? q.posY, 6),
+        zoom: cap(q.iz ?? q.zoom, 6),
       };
       if (src) {
         const dataUri = await fetchExternalImageDataUri(src);
@@ -296,6 +299,9 @@ module.exports = async function handler(req, res) {
       avatarShape: cap(q.av || q.avatarShape, 16),
       avatarFit: cap(q.avFit || q.avatarFit, 12),
       avatarBorder: cap(q.avBd || q.avatarBorder, 12),
+      avatarX: cap(q.avX ?? q.avatarX, 6),
+      avatarY: cap(q.avY ?? q.avatarY, 6),
+      avatarZoom: cap(q.avZ ?? q.avatarZoom, 6),
       rankShape: cap(q.rk || q.rankShape, 16),
       rankStyle: cap(q.rs || q.rankStyle, 16),
       heroStyle,

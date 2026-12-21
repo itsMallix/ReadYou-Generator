@@ -105,10 +105,10 @@
   // Rank & side widget design variants
   const RANK_STYLES = [
     ['dial', 'Clock', 'schedule'],
-    ['arc', 'Gauge', 'speed'],
+    ['arc', 'Gauge', 'donut_large'],
+    ['meter', 'Meter', 'speed'],
     ['liquid', 'Liquid', 'water_drop'],
     ['impulse', 'Impulse', 'terminal'],
-    ['capsule', 'Pixel Pill', 'wb_sunny'],
     ['matrix', 'Matrix', 'blur_circular'],
     ['crest', 'Crest', 'workspace_premium'],
   ];

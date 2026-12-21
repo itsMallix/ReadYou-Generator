@@ -61,12 +61,18 @@
     const av = s.header.avatarShape && s.header.avatarShape !== 'hexagon' ? s.header.avatarShape : undefined;
     const avFit = s.header.avatarFit === 'contain' ? 'contain' : undefined;
     const avBd = s.header.avatarBorder && s.header.avatarBorder !== 'ring' ? s.header.avatarBorder : undefined;
+    const avXNum = Math.round(Number(s.header.avatarX) || 0);
+    const avYNum = Math.round(Number(s.header.avatarY) || 0);
+    const avZNum = Math.round(Number(s.header.avatarZoom) || 100);
+    const avX = avXNum !== 0 ? String(avXNum) : undefined;
+    const avY = avYNum !== 0 ? String(avYNum) : undefined;
+    const avZ = avZNum !== 100 ? String(avZNum) : undefined;
     const isCustomAvatar = s.header.avatarSource === 'custom';
     const customAvatarUrl = isCustomAvatar ? (s.header.avatarUrl || '').trim() : '';
     const avSrc = customAvatarUrl || undefined;
     const isLocalAvatarOnly = Boolean(isCustomAvatar && !customAvatarUrl && runtime && runtime.hasLocalAvatar);
     const rk = s.header.rankShape && s.header.rankShape !== 'cookie' ? s.header.rankShape : undefined;
-    const rs = s.header.rankStyle && s.header.rankStyle !== 'dial' ? s.header.rankStyle : undefined;
+    const rs = s.header.rankStyle && s.header.rankStyle !== 'dial' ? (s.header.rankStyle === 'capsule' ? 'meter' : s.header.rankStyle) : undefined;
     const hs = s.header.heroStyle && s.header.heroStyle !== 'card' ? s.header.heroStyle : undefined;
     const ss = s.stats.style && s.stats.style !== 'bento' ? s.stats.style : undefined;
     const ls = s.stats.langsStyle && s.stats.langsStyle !== 'liquid' ? s.stats.langsStyle : undefined;
@@ -114,6 +120,9 @@
           sz: im.size && im.size !== 'md' ? im.size : undefined,
           cap: (im.caption || '').trim() || undefined,
           fit: im.fit === 'contain' ? 'contain' : undefined,
+          ix: Math.round(Number(im.posX) || 0) !== 0 ? String(Math.round(Number(im.posX) || 0)) : undefined,
+          iy: Math.round(Number(im.posY) || 0) !== 0 ? String(Math.round(Number(im.posY) || 0)) : undefined,
+          iz: Math.round(Number(im.zoom) || 100) !== 100 ? String(Math.round(Number(im.zoom) || 100)) : undefined,
         },
       };
     });
@@ -196,7 +205,7 @@
           return {
             widget: 'hero', alt: `${ctx.name} header`, width: widthAttr,
             isLocalOnly: isLocalAvatarOnly, localFile: 'profile.svg', localKind: 'profile',
-            params: { ...baseParams, u, av, avSrc, avFit, avBd, hs, os, name: nameParam, bio: bioParam, cw: w !== 840 ? w : undefined, ch: h !== (w > 620 ? 210 : 224) ? h : undefined },
+            params: { ...baseParams, u, av, avSrc, avFit, avBd, avX, avY, avZ, hs, os, name: nameParam, bio: bioParam, cw: w !== 840 ? w : undefined, ch: h !== (w > 620 ? 210 : 224) ? h : undefined },
           };
         case 'side':
           return { widget: 'side', alt: 'Rank and stars', width: widthAttr, params: { ...baseParams, u, rk, rs, cw: w !== 272 ? w : undefined, ch: h !== (w > 620 ? 128 : 224) ? h : undefined } };
@@ -285,6 +294,9 @@
             avSrc: hasHero ? avSrc : undefined,
             avFit: hasHero ? avFit : undefined,
             avBd: hasHero ? avBd : undefined,
+            avX: hasHero ? avX : undefined,
+            avY: hasHero ? avY : undefined,
+            avZ: hasHero ? avZ : undefined,
             ly: isDefault ? undefined : W.serializeBentoLayout(bentoBuf, true),
             only: isPartial ? '1' : undefined,
             name: hasHero ? nameParam : undefined,
