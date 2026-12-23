@@ -562,6 +562,15 @@
     saweria: '<path d="M12 2.5l2.5 5 5.5.8-4 3.9.9 5.5L12 15l-4.9 2.7.9-5.5-4-3.9 5.5-.8z"/>',
     github: '<path d="M12 2a10 10 0 0 0-3.16 19.5c.5.1.68-.2.68-.48v-1.7c-2.77.6-3.36-1.3-3.36-1.3-.45-1.15-1.1-1.46-1.1-1.46-.9-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.89 1.52 2.34 1.08 2.9.83.1-.65.35-1.08.64-1.33-2.22-.25-4.55-1.1-4.55-4.93 0-1.1.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.5 9.5 0 0 1 5 0c1.9-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.58 1.03 2.68 0 3.84-2.34 4.68-4.57 4.92.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/>',
     link: '<path d="M3.9 12a3.1 3.1 0 0 1 3.1-3.1h4V7H7a5 5 0 0 0 0 10h4v-1.9H7A3.1 3.1 0 0 1 3.9 12zM8 13h8v-2H8zm9-6h-4v1.9h4a3.1 3.1 0 0 1 0 6.2h-4V17h4a5 5 0 0 0 0-10z"/>',
+    os: '<path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6v2h3v2H7v-2h3v-2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v10h16V6H4z"/>',
+    wm: '<path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 19.5v-15zm12 0A1.5 1.5 0 0 1 16.5 3h3A1.5 1.5 0 0 1 21 4.5v6a1.5 1.5 0 0 1-1.5 1.5h-3a1.5 1.5 0 0 1-1.5-1.5v-6zm0 9.5a1.5 1.5 0 0 1 1.5-1.5h3a1.5 1.5 0 0 1 1.5 1.5v5.5a1.5 1.5 0 0 1-1.5 1.5h-3a1.5 1.5 0 0 1-1.5-1.5V14z"/>',
+    palette: '<path d="M12 2a10 10 0 0 0 0 20c1.4 0 2.5-1.1 2.5-2.5 0-.6-.2-1.2-.6-1.6-.4-.4-.6-.9-.6-1.5 0-1.1.9-2 2-2h2.2A4.5 4.5 0 0 0 22 9.9C22 5.4 17.5 2 12 2zM6.5 12a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/>',
+    laptop: '<path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11H4V5zm-2 13h20v1.5a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 19.5V18z"/>',
+    cpu: '<path d="M9 2h2v2h2V2h2v2h1a2 2 0 0 1 2 2v1h2v2h-2v2h2v2h-2v1a2 2 0 0 1-2 2h-1v2h-2v-2h-2v2H9v-2H8a2 2 0 0 1-2-2v-1H4v-2h2v-2H4V9h2V8a2 2 0 0 1 2-2h1V2zm0 6v8h6V8H9z"/>',
+    font: '<path d="M9.6 4h2.8l5.2 16h-2.6l-1.1-3.6H8.1L7 20H4.4L9.6 4zm1.4 3.4L8.9 14h4.2L11 7.4z"/>',
+    keyboard: '<path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm2 3v2h2V8H6zm3 0v2h2V8H9zm3 0v2h2V8h-2zm3 0v2h2V8h-2zm-9 3v2h2v-2H6zm3 0v2h2v-2H9zm3 0v2h2v-2h-2zm3 0v2h2v-2h-2zm-7 3v2h8v-2H8z"/>',
+    music: '<path d="M12 3a9 9 0 0 0-9 9v6a3 3 0 0 0 3 3h2v-7H5.2A7 7 0 0 1 18.8 14H16v7h2a3 3 0 0 0 3-3v-6a9 9 0 0 0-9-9z"/>',
+    coffee: '<path d="M4 5h13a1 1 0 0 1 1 1v1h1.5a2.5 2.5 0 0 1 0 5H18v1a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V5zm14 4v1h1.5a.5.5 0 0 0 0-1H18zM4 20h14v1.8H4V20z"/>',
   };
 
   // Exact minimal offline fallbacks (24x24) when Simple Icons CDN hasn't responded yet
@@ -1708,6 +1717,266 @@
     return out.join('');
   }
 
+  /** Parse compact Quick Settings / Rice Specs list from Array or URL string `icon~label~value~active|...`. */
+  function parseSpecsItems(raw) {
+    const cleanField = s => stripMd(String(s || '')).trim();
+    if (Array.isArray(raw)) {
+      return raw.map(it => {
+        if (!it || typeof it !== 'object') return null;
+        const label = cleanField(it.label).slice(0, 24);
+        const value = cleanField(it.value).slice(0, 36);
+        if (!label && !value) return null;
+        return {
+          icon: ICONS[it.icon] ? it.icon : 'sparkle',
+          label: label || value,
+          value: value || label,
+          active: Boolean(it.active),
+        };
+      }).filter(Boolean).slice(0, 6);
+    }
+    const str = String(raw || '').trim();
+    if (!str) return [];
+    return str.split('|').map(tok => {
+      const t = tok.trim();
+      if (!t) return null;
+      const parts = t.split('~');
+      if (parts.length >= 3) {
+        const iconKey = ICONS[parts[0].trim()] ? parts[0].trim() : 'sparkle';
+        const label = cleanField(parts[1]).slice(0, 24);
+        const value = cleanField(parts[2]).slice(0, 36);
+        const active = parts[3] === '1' || parts[3] === 'true';
+        if (!label && !value) return null;
+        return { icon: iconKey, label: label || value, value: value || label, active };
+      }
+      const sep = t.indexOf(':');
+      if (sep > 0) {
+        const label = cleanField(t.slice(0, sep)).slice(0, 24);
+        const value = cleanField(t.slice(sep + 1)).slice(0, 36);
+        if (!label && !value) return null;
+        return { icon: 'sparkle', label: label || value, value: value || label, active: false };
+      }
+      const value = cleanField(t).slice(0, 36);
+      return value ? { icon: 'sparkle', label: 'Spec', value, active: false } : null;
+    }).filter(Boolean).slice(0, 6);
+  }
+
+  function serializeSpecsItems(items) {
+    const clean = s => String(s || '').replace(/[|~]/g, ' ').replace(/\s+/g, ' ').trim();
+    return parseSpecsItems(items)
+      .map(it => `${it.icon}~${clean(it.label)}~${clean(it.value)}~${it.active ? '1' : '0'}`)
+      .join('|');
+  }
+
+  /** Android 16 Quick Settings / Hyprland Rice Specs card (adapts to Small / Normal / Wide).
+      specsStyle: 'tiles' (Android 16 QS pills) | 'fetch' (Hyprland spec sheet) | 'pills' (Waybar capsules) */
+  function blockSpecs(w, h, title, items, opts, P) {
+    const heading = stripLeadEmoji(stripMd(title)) || 'Quick settings';
+    const list = parseSpecsItems(items);
+    const style = ['tiles', 'fetch', 'pills'].includes(opts.specsStyle) ? opts.specsStyle : 'tiles';
+    const isWide = w > 620;
+    const isSmall = w <= 360;
+    const padX = isSmall ? 18 : 24;
+
+    if (!list.length) {
+      return [
+        `<rect width="${w}" height="${h}" rx="32" fill="${P.card}"/>`,
+        `<text x="${padX}" y="40" font-family="${FONT_DISP}" font-size="17" font-weight="800" fill="${P.a1}">${esc(truncate(heading, w - padX * 2, 17))}</text>`,
+        `<text x="${padX}" y="82" font-family="${FONT_UI}" font-size="13" fill="${P.muted}">Add setup tiles in the Setup / Specs section.</text>`,
+      ].join('');
+    }
+
+    // ---- Style 2: Hyprland / Caelestia Fetch Spec Sheet ----
+    if (style === 'fetch') {
+      const dots = [P.a1, P.a2, P.a3, P.a4, P.a5, P.c1];
+      const out = [
+        `<rect width="${w}" height="${h}" rx="32" fill="${P.card}"/>`,
+        `<circle cx="${padX + 6}" cy="28" r="4.8" fill="${P.a1}"/>`,
+        `<circle cx="${padX + 20}" cy="28" r="4.8" fill="${P.a3}"/>`,
+        `<circle cx="${padX + 34}" cy="28" r="4.8" fill="${P.a4}"/>`,
+        `<text x="${padX + 50}" y="32" font-family="${FONT_MONO}" font-size="11.5" font-weight="700" fill="${P.muted}">${esc(truncate((heading.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'specs') + '@rice', w - padX * 2 - 120, 11.5))}</text>`,
+      ];
+      const tag = pillChip(0, 0, 22, `${list.length} specs`, P.cardAlt, P.a1);
+      if (w > 300) out.push(`<g transform="translate(${w - padX - tag.w},17)">${tag.svg}</g>`);
+      out.push(`<line x1="${padX}" y1="46" x2="${w - padX}" y2="46" stroke="${P.line}" stroke-width="1"/>`);
+
+      const cols = w >= 480 && list.length > 3 ? 2 : 1;
+      const shown = cols === 1 ? list.slice(0, isSmall ? 4 : 5) : list.slice(0, 6);
+      const rows = Math.ceil(shown.length / cols);
+      const gapX = 18;
+      const colW = (w - padX * 2 - (cols - 1) * gapX) / cols;
+      const bodyTop = 62;
+      const bodyBot = h - 34;
+      const rowStep = Math.min(34, (bodyBot - bodyTop) / Math.max(rows, 1));
+      const keyW = isSmall ? 54 : 68;
+      const fs = isSmall ? 11 : 12;
+
+      shown.forEach((it, i) => {
+        const col = cols === 2 ? Math.floor(i / rows) : 0;
+        const row = cols === 2 ? (i % rows) : i;
+        const rx = padX + col * (colW + gapX);
+        const ry = bodyTop + row * rowStep + rowStep * 0.45;
+        const icCol = it.active ? P.a1 : P.a3;
+        const icBg = it.active ? P.c1 : P.cardAlt;
+        out.push(`<g transform="translate(${(rx + 10).toFixed(1)},${(ry - 3).toFixed(1)})"><circle r="10" fill="${icBg}"/>${icon(it.icon, 0, 0, 11.5, icCol)}</g>`);
+        out.push(`<text x="${(rx + 28).toFixed(1)}" y="${(ry + 1).toFixed(1)}" font-family="${FONT_MONO}" font-size="${fs}" font-weight="700" fill="${it.active ? P.a1 : P.muted}">${esc(truncate(it.label.toUpperCase(), keyW - 4, fs))}</text>`);
+        out.push(`<text x="${(rx + 28 + keyW).toFixed(1)}" y="${(ry + 1).toFixed(1)}" font-family="${FONT_MONO}" font-size="${fs}" fill="${P.muted}">:</text>`);
+        const valX = rx + 28 + keyW + 10;
+        out.push(`<text x="${valX.toFixed(1)}" y="${(ry + 1).toFixed(1)}" font-family="${FONT_UI}" font-size="${fs + 0.5}" font-weight="600" fill="${P.ink}">${esc(truncate(it.value, Math.max(40, rx + colW - valX), fs + 0.5))}</text>`);
+      });
+
+      const dotY = h - 18;
+      dots.forEach((c, i) => out.push(`<circle cx="${padX + 8 + i * 20}" cy="${dotY}" r="5.5" fill="${c}"/>`));
+      if (w > 340) {
+        out.push(`<text x="${w - padX}" y="${dotY + 3.5}" text-anchor="end" font-family="${FONT_MONO}" font-size="10" font-weight="600" fill="${P.muted}">MATERIAL YOU · RICE</text>`);
+      }
+      return out.join('');
+    }
+
+    // ---- Style 3: Illogical Impulse / Waybar Capsules ----
+    if (style === 'pills') {
+      const shapes = ['cookie', 'hexagon', 'clover', 'circle', 'squircle', 'star4'];
+      const actBg = [P.c1, P.c3, P.c4, P.c2];
+      const actFg = [P.onC1, P.onC3, P.onC4, P.onC2];
+      const actIcBg = [P.a1, P.a3, P.a4, P.a2];
+      const actIcFg = [P.onA1, P.onA3, P.onA4, P.onA2];
+      const out = [
+        `<rect width="${w}" height="${h}" rx="32" fill="${P.card}"/>`,
+        `<text x="${padX}" y="38" font-family="${FONT_DISP}" font-size="17" font-weight="800" fill="${P.a1}">${esc(truncate(heading, w - padX * 2 - 72, 17))}</text>`,
+      ];
+      const cntPill = pillChip(0, 0, 24, `${list.length} items`, P.cardAlt, P.muted);
+      out.push(`<g transform="translate(${w - padX - cntPill.w},20)">${cntPill.svg}</g>`);
+
+      const ch = isSmall ? 34 : 40;
+      const gapX = 8, gapY = 8;
+      const maxX = w - padX;
+      const maxChipW = maxX - padX;
+      let cx = padX, cy = 58;
+      const chips = [];
+      let actIdx = 0;
+
+      for (let i = 0; i < list.length; i++) {
+        const it = list[i];
+        const lblFs = isSmall ? 10 : 10.5;
+        const valFs = isSmall ? 11.5 : 12.5;
+        const lblW = Math.round(measure(it.label.toUpperCase(), lblFs));
+        const valText = truncate(it.value, maxChipW - 64 - lblW, valFs);
+        const valW = Math.round(measure(valText, valFs));
+        const cw = Math.min(maxChipW, Math.round(44 + lblW + 10 + valW + 16));
+        if (cx + cw > maxX && cx > padX) {
+          cx = padX;
+          cy += ch + gapY;
+        }
+        if (cy + ch > h - 10) break;
+        let bg = P.cardAlt, fg = P.ink, subFg = P.muted, icBg = P.well, icFg = P.a1, stroke = ` stroke="${P.line}" stroke-width="1"`;
+        if (it.active) {
+          const ai = actIdx++ % actBg.length;
+          bg = actBg[ai]; fg = actFg[ai]; subFg = actFg[ai]; icBg = actIcBg[ai]; icFg = actIcFg[ai]; stroke = '';
+        }
+        const badgeR = isSmall ? 12 : 14;
+        const badgeCx = ch / 2;
+        const lblX = ch + 4;
+        const valX = lblX + lblW + 8;
+        chips.push([
+          `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)})">`,
+          `<rect x="0.5" y="0.5" width="${(cw - 1).toFixed(1)}" height="${ch - 1}" rx="${(ch - 1) / 2}" fill="${bg}"${stroke}/>`,
+          `<g transform="translate(${badgeCx},${ch / 2})">${shapeEl(shapes[i % shapes.length], badgeR, icBg)}${icon(it.icon, 0, 0, isSmall ? 12.5 : 14, icFg)}</g>`,
+          `<text x="${lblX}" y="${ch / 2 + 3.6}" font-family="${FONT_MONO}" font-size="${lblFs}" font-weight="700" fill="${subFg}" opacity="${it.active ? '0.78' : '1'}">${esc(it.label.toUpperCase())}</text>`,
+          `<text x="${valX}" y="${ch / 2 + 4.2}" font-family="${FONT_UI}" font-size="${valFs}" font-weight="700" fill="${fg}">${esc(valText)}</text>`,
+          '</g>',
+        ].join(''));
+        cx += cw + gapX;
+      }
+      const usedH = chips.length ? (cy + ch - 58) : ch;
+      const dy = Math.max(0, (h - 58 - 16 - usedH) / 2);
+      out.push(dy > 1 ? `<g transform="translate(0,${dy.toFixed(1)})">${chips.join('')}</g>` : chips.join(''));
+      return out.join('');
+    }
+
+    // ---- Style 1 (Default): Android 16 / Pixel Quick Settings Pill Tiles ----
+    const activeCount = list.filter(it => it.active).length;
+    const statusText = activeCount > 0 ? `${activeCount} active` : `${list.length} tiles`;
+    const statusPill = pillChip(0, 0, 24, statusText, P.c1, P.onC1, 'sparkle');
+    const out = [
+      `<rect width="${w}" height="${h}" rx="32" fill="${P.card}"/>`,
+      `<text x="${padX}" y="38" font-family="${FONT_DISP}" font-size="17" font-weight="800" fill="${P.a1}">${esc(truncate(heading, w - padX * 2 - statusPill.w - 10, 17))}</text>`,
+      `<g transform="translate(${w - padX - statusPill.w},20)">${statusPill.svg}</g>`,
+    ];
+
+    const shown = isSmall ? list.slice(0, 4) : list.slice(0, 6);
+    const cols = isWide ? (shown.length <= 3 ? shown.length : shown.length === 4 ? 2 : 3) : isSmall ? 1 : 2;
+    const rows = Math.ceil(shown.length / cols);
+    const topY = 56;
+    const botPad = 18;
+    const gapX = isSmall ? 8 : 10;
+    const gapY = rows >= 3 ? 8 : 10;
+    const availW = w - padX * 2;
+    const availH = h - topY - botPad;
+    const tileW = (availW - (cols - 1) * gapX) / cols;
+    const rawTileH = (availH - (rows - 1) * gapY) / rows;
+    const tileH = Math.min(isWide ? 58 : 54, Math.max(32, rawTileH));
+    const totalGridH = rows * tileH + (rows - 1) * gapY;
+    const startY = topY + Math.max(0, (availH - totalGridH) / 2);
+    const rx = Math.min(28, tileH / 2);
+
+    const activeStyles = [
+      { bg: P.a1, fg: P.onA1, sub: P.onA1, subOp: '0.78', icBg: P.onA1, icBgOp: '0.16', icFg: P.onA1, dot: P.onA1 },
+      { bg: P.c1, fg: P.onC1, sub: P.onC1, subOp: '0.72', icBg: P.a1, icBgOp: '1', icFg: P.onA1, dot: P.a1 },
+      { bg: P.c3, fg: P.onC3, sub: P.onC3, subOp: '0.72', icBg: P.a3, icBgOp: '1', icFg: P.onA3, dot: P.a3 },
+    ];
+    let actIdx = 0;
+
+    shown.forEach((it, i) => {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const tx = padX + col * (tileW + gapX);
+      const ty = startY + row * (tileH + gapY);
+      const compactTile = tileH < 42;
+      const showToggle = tileW >= 190 && !compactTile;
+      const iconR = compactTile ? 12 : Math.min(18, tileH * 0.34);
+      const iconCx = compactTile ? 19 : 26;
+      const textX = compactTile ? 38 : 52;
+      const textMaxW = Math.max(48, tileW - textX - (showToggle ? 30 : 12));
+
+      let st;
+      if (it.active) {
+        st = activeStyles[actIdx++ % activeStyles.length];
+      } else {
+        st = { bg: P.cardAlt, fg: P.ink, sub: P.muted, subOp: '1', icBg: P.well, icBgOp: '1', icFg: P.a1, dot: P.line };
+      }
+
+      out.push(`<g transform="translate(${tx.toFixed(1)},${ty.toFixed(1)})">`);
+      out.push(`<rect width="${tileW.toFixed(1)}" height="${tileH.toFixed(1)}" rx="${rx.toFixed(1)}" fill="${st.bg}"/>`);
+      out.push(`<circle cx="${iconCx}" cy="${(tileH / 2).toFixed(1)}" r="${iconR.toFixed(1)}" fill="${st.icBg}" opacity="${st.icBgOp}"/>`);
+      out.push(icon(it.icon, iconCx, tileH / 2, compactTile ? 13 : 16, st.icFg));
+
+      if (compactTile) {
+        const lblFs = 10.5, valFs = 11.5;
+        const lbl = truncate(it.label, 58, lblFs);
+        const lblW = measure(lbl, lblFs);
+        out.push(`<text x="${textX}" y="${(tileH / 2 + 3.8).toFixed(1)}" font-family="${FONT_UI}" font-size="${lblFs}" font-weight="600" fill="${st.sub}" opacity="${st.subOp}">${esc(lbl)}</text>`);
+        const vx = textX + lblW + 7;
+        out.push(`<text x="${vx.toFixed(1)}" y="${(tileH / 2 + 4).toFixed(1)}" font-family="${FONT_DISP}" font-size="${valFs}" font-weight="700" fill="${st.fg}">${esc(truncate(it.value, Math.max(36, tileW - vx - 12), valFs))}</text>`);
+      } else {
+        const valFs = tileH >= 50 ? 13.5 : 12.5;
+        const lblFs = 10.5;
+        out.push(`<text x="${textX}" y="${(tileH * 0.43).toFixed(1)}" font-family="${FONT_DISP}" font-size="${valFs}" font-weight="700" fill="${st.fg}">${esc(truncate(it.value, textMaxW, valFs))}</text>`);
+        out.push(`<text x="${textX}" y="${(tileH * 0.74).toFixed(1)}" font-family="${FONT_UI}" font-size="${lblFs}" font-weight="600" fill="${st.sub}" opacity="${st.subOp}">${esc(truncate(it.label, textMaxW, lblFs))}</text>`);
+      }
+
+      if (showToggle) {
+        const gx = tileW - 22;
+        const gy = tileH / 2;
+        if (it.active) {
+          out.push(`<circle cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" r="4" fill="${st.dot}"/>`);
+        } else {
+          out.push(`<circle cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" r="3.6" fill="none" stroke="${P.line}" stroke-width="1.6"/>`);
+        }
+      }
+      out.push('</g>');
+    });
+    return out.join('');
+  }
+
   /** Tech stack card (240..840 x auto, optional minH) — Material You monochrome official logos!
       stackStyle: 'pills' | 'tiles' | 'icons' · stackShape: 'mix' | <shape> */
   function blockStack(w, title, skills, opts, P, minH = 0) {
@@ -1787,8 +2056,8 @@
      ========================================================================== */
 
   /* ---------------- 12-column universal & Bento layout packer ---------------- */
-  const BENTO_IDS = ['hero', 'side', 'langs', 'stats', 'activity', 'quote', 'about'];
-  const ID_TO_CODE = { hero: 'h', side: 'r', langs: 'l', stats: 's', activity: 'a', quote: 'q', about: 'b' };
+  const BENTO_IDS = ['hero', 'side', 'langs', 'stats', 'activity', 'quote', 'about', 'specs'];
+  const ID_TO_CODE = { hero: 'h', side: 'r', langs: 'l', stats: 's', activity: 'a', quote: 'q', about: 'b', specs: 'k' };
   const CODE_TO_ID = Object.fromEntries(Object.entries(ID_TO_CODE).map(([k, v]) => [v, k]));
   const FULL_IDS = [...BENTO_IDS, 'images', 'stack', 'repos', 'socials', 'footer'];
   const FULL_TO_CODE = { ...ID_TO_CODE, images: 'i', stack: 't', repos: 'p', socials: 'o', footer: 'f' };
@@ -1802,6 +2071,7 @@
     { id: 'activity', size: 'l' },
     { id: 'quote', size: 's' },
     { id: 'about', size: 'm' },
+    { id: 'specs', size: 'l' },
   ];
   const DEFAULT_FULL = [
     ...DEFAULT_BENTO,
@@ -1863,8 +2133,10 @@
       if (id === 'activity') return showStreak && showGraph ? 158 : showStreak ? 124 : 166;
       if (id === 'quote') return 132;
       if (id === 'about') return 146;
+      if (id === 'specs') return 196;
     }
     if (id === 'quote' || id === 'about') return 204;
+    if (id === 'specs') return 224;
     return 224;
   }
 
@@ -1928,6 +2200,7 @@
   function renderBlockById(id, w, h, data, opts, P, anim, digits, showStreak, showGraph) {
     const quoteText = opts.quote || data.bio || 'Whatever you are, be a good one.';
     const aboutItems = Array.isArray(opts.about) ? opts.about : String(opts.about || '').split(/\||\n/).filter(Boolean);
+    const specsItems = parseSpecsItems(opts.specs || opts.sp);
     switch (id) {
       case 'hero': return blockProfile(w, h, data, opts, P, anim);
       case 'side': return blockHeroSide(w, h, data, opts, P, anim, digits);
@@ -1936,6 +2209,7 @@
       case 'activity': return blockActivity(w, data, { ...opts, showStreak, showGraph }, P, anim, digits, h).svg;
       case 'quote': return blockQuote(w, h, quoteText, data.login, P);
       case 'about': return blockAbout(w, h, opts.aboutTitle || 'About', aboutItems, opts, P);
+      case 'specs': return blockSpecs(w, h, opts.specsTitle || 'Quick settings', specsItems, opts, P);
       default: return '';
     }
   }
@@ -1955,6 +2229,7 @@
     const hide = new Set(rawHide);
     if (hide.has('hero')) hide.add('side');
     if (!showStreak && !showGraph) hide.add('activity');
+    if (!parseSpecsItems(opts.specs || opts.sp).length) hide.add('specs');
 
     const W = 840, gap = 12;
     const strict = opts.only === true || opts.only === '1';
@@ -2015,6 +2290,15 @@
     const h = clamp(Number(opts.h) || (w > 620 ? 146 : 204), 120, 420);
     const items = Array.isArray(opts.about) ? opts.about : String(opts.about || '').split(/\||\n/).filter(Boolean);
     return wrapSvg(w, h, opts.aboutTitle || 'About', blockAbout(w, h, opts.aboutTitle || 'About', items, opts, P), { anim, P });
+  }
+
+  function renderSpecs(opts = {}) {
+    const { P, anim } = themeFrom(opts);
+    const w = clamp(Number(opts.w) || 840, 240, 840);
+    const h = clamp(Number(opts.h) || (w > 620 ? 196 : 224), 120, 420);
+    const items = parseSpecsItems(opts.specs || opts.sp);
+    const title = opts.specsTitle || opts.title || 'Quick settings';
+    return wrapSvg(w, h, title, blockSpecs(w, h, title, items, opts, P), { anim, P });
   }
 
   function renderStack(opts = {}) {
@@ -2248,8 +2532,9 @@
 
   const api = {
     renderBento, renderTile, renderHero, renderStats, renderLangs, renderStreak,
-    renderQuote, renderAbout, renderStack, renderRepo, renderSocial,
+    renderQuote, renderAbout, renderSpecs, renderStack, renderRepo, renderSocial,
     renderViews, renderFooter, renderImage, renderError,
+    parseSpecsItems, serializeSpecsItems,
     BENTO_IDS, FULL_IDS, DEFAULT_BENTO, DEFAULT_FULL,
     parseBentoLayout, serializeBentoLayout, parseFullLayout, serializeFullLayout,
     packGridRows, packBentoRows, preferredTileHeight,

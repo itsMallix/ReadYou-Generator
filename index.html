@@ -59,6 +59,22 @@
 
     <div class="editor" id="editor">
 
+      <!-- 1-Click Presets -->
+      <section class="section" id="sec-presets">
+        <header class="section-head">
+          <div class="section-icon"><span class="icon">auto_awesome</span></div>
+          <div class="section-titles"><h2>Quick presets</h2><p>1-click themes — keeps your bio, links, photos &amp; repos</p></div>
+          <label class="preset-keep ripple" title="Keep your current seed color when switching presets">
+            <input type="checkbox" id="presetKeepColor">
+            <span class="icon">palette</span>
+            <span>Keep color</span>
+          </label>
+        </header>
+        <div class="section-body"><div class="section-inner"><div class="section-content">
+          <div class="preset-grid" id="presetGrid"></div>
+        </div></div></div>
+      </section>
+
       <!-- Header -->
       <section class="section" id="sec-header" data-section="header">
         <header class="section-head">
@@ -204,6 +220,35 @@
           </div>
           <div class="sub-label only-pixel"><span>Bullets (max 4 lines shown)</span><span id="aboutCount" class="count-pill"></span></div>
           <label class="field"><span class="field-label">Bullets (one per line)</span><textarea data-bind="about.text" rows="5"></textarea></label>
+        </div></div></div>
+      </section>
+
+      <!-- Quick Settings / Rice Specs -->
+      <section class="section" id="sec-specs" data-section="specs">
+        <header class="section-head">
+          <div class="section-icon"><span class="icon">tune</span></div>
+          <div class="section-titles"><h2>Quick settings</h2><p>Android 16 QS tiles &amp; Hyprland rice specs (up to 6)</p></div>
+          <input type="checkbox" class="switch" data-bind="specs.enabled" aria-label="Enable quick settings">
+        </header>
+        <div class="section-body"><div class="section-inner"><div class="section-content">
+          <div class="grid-2">
+            <label class="field"><span class="field-label">Heading</span><input data-bind="specs.title" placeholder="Quick settings"></label>
+            <div class="only-pixel">
+              <div class="sub-label"><span>Card style</span></div>
+              <div class="btn-group compact-seg" data-seg="specs.style">
+                <button type="button" data-value="tiles" class="ripple">QS Tiles</button>
+                <button type="button" data-value="fetch" class="ripple">Fetch</button>
+                <button type="button" data-value="pills" class="ripple">Pills</button>
+              </div>
+            </div>
+          </div>
+          <div class="sub-label"><span>Starter templates</span></div>
+          <div class="chips" id="specStarters"></div>
+          <div class="sub-label"><span>Tiles · tap the pill icon to highlight</span><span id="specCount" class="count-pill">0/6</span></div>
+          <div class="spec-list" id="specList"></div>
+          <div class="inline-actions">
+            <button type="button" class="btn btn-tonal ripple" id="specAddBtn"><span class="icon">add</span>Add tile</button>
+          </div>
         </div></div></div>
       </section>
 

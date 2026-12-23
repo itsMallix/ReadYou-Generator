@@ -96,6 +96,13 @@
     const showStreak = Boolean(s.stats.enabled && s.stats.streak);
     const showGraph = Boolean(s.stats.enabled && s.stats.graph);
     const showAbout = Boolean(s.about.enabled && aboutItems.length > 0);
+    const W = global.Widgets;
+    const rawSpecs = (s.specs && s.specs.enabled && Array.isArray(s.specs.items)) ? s.specs.items : [];
+    const specsParam = rawSpecs.length ? W.serializeSpecsItems(rawSpecs) : undefined;
+    const showSpecs = Boolean(s.specs && s.specs.enabled && specsParam);
+    const specsTitleRaw = stripLeadEmoji(s.specs && s.specs.title) || 'Quick settings';
+    const specsTitle = specsTitleRaw.toLowerCase() !== 'quick settings' ? specsTitleRaw : undefined;
+    const sps = s.specs && s.specs.style && s.specs.style !== 'tiles' ? s.specs.style : undefined;
 
     const rawImages = (s.images && s.images.enabled && Array.isArray(s.images.list)) ? s.images.list : [];
     const imgItems = rawImages.map((im, i) => {
@@ -163,6 +170,7 @@
       activity: showStreak || showGraph,
       quote: showQuote,
       about: showAbout,
+      specs: showSpecs,
       images: imgItems.length > 0,
       stack: showStack,
       repos: repoItems.length > 0,
@@ -170,7 +178,6 @@
       footer: showFooter,
     };
 
-    const W = global.Widgets;
     const bentoSet = new Set(W.BENTO_IDS);
     const ordered = W.parseFullLayout(s.style && s.style.bentoLayout).filter(it => visibleMap[it.id]);
     const packedRows = W.packGridRows(ordered, 840, 12);
@@ -221,6 +228,8 @@
           return { widget: 'quote', alt: 'Quote', width: widthAttr, params: { ...baseParams, u, quote: quoteText || undefined, cw: w !== 414 ? w : undefined, ch: h !== (w > 620 ? 132 : 204) ? h : undefined } };
         case 'about':
           return { widget: 'about', alt: aboutTitle, width: widthAttr, params: { ...baseParams, u, title: aboutTitle, about: aboutParam, bl, cw: w !== 414 ? w : undefined, ch: h !== (w > 620 ? 146 : 204) ? h : undefined } };
+        case 'specs':
+          return { widget: 'specs', alt: specsTitleRaw, width: widthAttr, params: { seed, v, sf, anim, title: specsTitle, sp: specsParam, sps, cw: w !== 840 ? w : undefined, ch: h !== (w > 620 ? 196 : 224) ? h : undefined } };
         case 'stack':
           return { widget: 'stack', alt: stackTitle, width: widthAttr, params: { seed, v, sf, anim, title: stackTitle, skills: s.skills.list.join(','), st, sh, cw: w !== 840 ? w : undefined, ch: h || undefined } };
         case 'footer':
@@ -270,6 +279,7 @@
     if (!showGraph) hide.push('graph');
     if (!showQuote) hide.push('quote');
     if (!showAbout) hide.push('about');
+    if (!showSpecs) hide.push('specs');
 
     const visibleBentoIds = new Set(W.BENTO_IDS.filter(id => visibleMap[id]));
     const defaultVisibleBento = W.DEFAULT_BENTO.filter(d => visibleBentoIds.has(d.id)).map(d => `${d.id}:${d.size}`).join(',');
@@ -305,6 +315,9 @@
             quote: showQuote && quoteText && has('quote') ? quoteText : undefined,
             about: showAbout && has('about') ? aboutParam : undefined,
             aboutTitle: showAbout && aboutTitle !== 'About' && has('about') ? aboutTitle : undefined,
+            sp: showSpecs && has('specs') ? specsParam : undefined,
+            sps: showSpecs && has('specs') ? sps : undefined,
+            spTitle: showSpecs && has('specs') ? specsTitle : undefined,
             hide: hide.length ? hide.join(',') : undefined,
           },
         },
@@ -451,6 +464,20 @@
     if (s.about.enabled) {
       const items = String(s.about.text || '').split('\n').map(l => l.trim().replace(/^[-*]\s+/, '')).filter(Boolean);
       if (items.length) push(`## ${s.about.title}`, '', ...items.map(i => `- ${tpl(i, ctx)}`), '');
+    }
+
+    if (s.specs && s.specs.enabled && Array.isArray(s.specs.items)) {
+      const spItems = s.specs.items.filter(it => (it.label || '').trim() || (it.value || '').trim());
+      if (spItems.length) {
+        const badges = spItems.map(it => {
+          const lbl = badgeText((it.label || 'Spec').trim());
+          const val = badgeText((it.value || '').trim() || (it.label || '').trim());
+          const c = it.active ? hx(P.primary) : hx(P.secondaryContainer);
+          const lc = hx(P.surfaceContainerHighest);
+          return `  <img src="https://img.shields.io/badge/${lbl}-${val}-${c}?style=for-the-badge&labelColor=${lc}" alt="${esc(it.label || it.value)}" />`;
+        });
+        push(`## ${s.specs.title || 'Quick settings'}`, '', `<p align="${A}">`, ...badges, '</p>', '');
+      }
     }
 
     if (s.skills.enabled && s.skills.list.length) {

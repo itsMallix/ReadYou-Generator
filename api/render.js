@@ -134,6 +134,16 @@ module.exports = async function handler(req, res) {
     if (widget === 'footer') {
       return sendSvg(res, Widgets.renderFooter({ ...theme, text: cap(q.text, 120), wave: q.wave !== '0', w: cap(q.width || q.cw, 6) }), 200, CACHE_STATIC);
     }
+    if (widget === 'specs' || widget === 'qs') {
+      return sendSvg(res, Widgets.renderSpecs({
+        ...theme,
+        specsTitle: cap(q.spTitle || q.specsTitle || q.title, 48),
+        specs: cap(q.sp || q.specs, 600),
+        specsStyle: cap(q.sps || q.specsStyle, 12),
+        w: cap(q.width || q.cw, 6),
+        h: cap(q.height || q.ch, 6),
+      }), 200, CACHE_STATIC);
+    }
     if (widget === 'views' || widget === 'visitor') {
       const u = (q.u || q.username || '').trim();
       const wantJson = q.format === 'json' || q.json === '1';
@@ -306,6 +316,9 @@ module.exports = async function handler(req, res) {
       quote: cap(q.quote, 220),
       about: cap(q.about, 600),
       aboutTitle: cap(q.aboutTitle || q.title, 48),
+      specs: cap(q.sp || q.specs, 600),
+      specsStyle: cap(q.sps || q.specsStyle, 12),
+      specsTitle: cap(q.spTitle || q.specsTitle, 48),
       statsTitle: cap(q.statsTitle || q.stTitle, 48),
       hide: cap(q.hide, 80),
       ly: rawLy,

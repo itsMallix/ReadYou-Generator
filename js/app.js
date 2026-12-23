@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { SKILLS, LANG_MAP, SIMPLE_SLUG, SHAPES_META, RANK_STYLES, SOCIALS, SWATCHES, BANNERS, CARD_THEMES } = window.RY_DATA;
+  const { SKILLS, LANG_MAP, SIMPLE_SLUG, SHAPES_META, RANK_STYLES, SPEC_ICONS, SPEC_STARTERS, PRESETS, SOCIALS, SWATCHES, BANNERS, CARD_THEMES } = window.RY_DATA;
   const STORE = 'readyou:v1';
   const LEGACY_STORE = 'readme-you:v1';
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -13,6 +13,7 @@
   const SECTIONS = [
     { id: 'header', icon: 'waving_hand', label: 'Header' },
     { id: 'about', icon: 'person', label: 'About' },
+    { id: 'specs', icon: 'tune', label: 'Setup' },
     { id: 'images', icon: 'image', label: 'Images' },
     { id: 'skills', icon: 'code_blocks', label: 'Stack' },
     { id: 'socials', icon: 'alternate_email', label: 'Socials' },
@@ -37,6 +38,19 @@
     about: {
       enabled: true, title: '🙋 About me', bullet: 'icons',
       text: "🔭 I'm currently working on **something awesome**\n🌱 I'm currently learning **new things every day**\n💬 Ask me about **Linux, ricing & open source**\n⚡ Fun fact: **I use Arch, btw**",
+    },
+    specs: {
+      enabled: true,
+      title: 'Quick settings',
+      style: 'tiles',
+      items: [
+        { id: 'sp1', icon: 'os', label: 'OS', value: 'Arch Linux', active: true },
+        { id: 'sp2', icon: 'wm', label: 'WM', value: 'Hyprland', active: true },
+        { id: 'sp3', icon: 'code', label: 'Editor', value: 'Neovim', active: false },
+        { id: 'sp4', icon: 'terminal', label: 'Shell', value: 'Fish + Starship', active: false },
+        { id: 'sp5', icon: 'palette', label: 'Theme', value: 'Material You', active: true },
+        { id: 'sp6', icon: 'bolt', label: 'Status', value: 'Ricing dotfiles', active: false },
+      ],
     },
     images: { enabled: true, list: [] },
     skills: { enabled: true, title: '🛠️ Tech stack', style: 'pills', shape: 'mix', list: ['js', 'ts', 'py', 'react', 'nodejs', 'git', 'linux', 'arch'], perline: 12 },
@@ -154,7 +168,7 @@
   let arrangeMode = false;
   const BENTO_LABELS = {
     hero: 'Profile', side: 'Rank & Stars', langs: 'Languages', stats: 'Stats',
-    activity: 'Activity', quote: 'Quote', about: 'About',
+    activity: 'Activity', quote: 'Quote', about: 'About', specs: 'Quick settings',
     images: 'Images', stack: 'Tech stack', repos: 'Projects', socials: 'Socials', footer: 'Footer',
   };
 
@@ -737,6 +751,9 @@
       stackStyle: params.st,
       stackShape: params.sh,
       bullet: params.bl,
+      specs: params.sp || params.specs,
+      specsStyle: params.sps || params.specsStyle,
+      specsTitle: params.spTitle || params.specsTitle || params.title,
       colorMode: params.cm,
       w: params.cw,
       h: params.ch,
@@ -770,6 +787,7 @@
       case 'graph': return Widgets.renderStreak(data, { ...p, showStreak: false, showGraph: true });
       case 'quote': return Widgets.renderQuote(data, p);
       case 'about': return Widgets.renderAbout(data, { ...p, aboutTitle: p.title || p.aboutTitle });
+      case 'specs': return Widgets.renderSpecs(p);
       case 'stack': return Widgets.renderStack(p);
       case 'social': return Widgets.renderSocial(p);
       case 'views': return Widgets.renderViews(getPreviewViewsCount((state.username || '').trim()), p);
@@ -1526,6 +1544,7 @@
     if (path.startsWith('style.')) { applyTheme(); syncInputs(); }
     if (path.endsWith('.enabled') || path === 'skills.style') updateSectionStates();
     if (path === 'about.text') updateAboutCount();
+    syncPresetSelection();
     save();
     renderOutput();
   }
@@ -1603,6 +1622,251 @@
     $('#stackShapeSelect').innerHTML = `<option value="mix">Mixed (varied)</option>${shapeOpts}`;
     $('#socialFields').innerHTML = SOCIALS.map(s =>
       `<label class="field field-icon"><span class="icon">${s.icon}</span><span class="field-stack"><span class="field-label">${s.label}</span><input data-bind="socials.links.${s.key}" placeholder="${esc(s.ph)}" spellcheck="false"></span></label>`).join('');
+  }
+
+  /* ---------------- 1-Click Theme Presets ---------------- */
+  function detectActivePreset() {
+    if (state.style.renderer !== 'pixel') return '';
+    const keepColor = Boolean($('#presetKeepColor') && $('#presetKeepColor').checked);
+    for (const p of PRESETS) {
+      const styleMatch = state.style.surface === p.surface
+        && state.style.digits === p.digits
+        && Boolean(state.style.frame) === Boolean(p.frame)
+        && state.header.heroStyle === p.heroStyle
+        && state.header.avatarShape === p.avatarShape
+        && state.header.rankStyle === p.rankStyle
+        && state.stats.style === p.statsStyle
+        && state.stats.langsStyle === p.langsStyle
+        && (state.specs ? state.specs.style === p.specsStyle : true);
+      if (!styleMatch) continue;
+      if (keepColor) return p.id;
+      if ((state.style.seed || '').toLowerCase() === p.seed.toLowerCase()
+        && state.style.variant === p.variant
+        && state.style.mode === p.mode) {
+        return p.id;
+      }
+    }
+    return '';
+  }
+
+  function syncPresetSelection() {
+    const activeId = detectActivePreset();
+    $$('#presetGrid .preset-card').forEach(btn => {
+      const on = btn.dataset.preset === activeId;
+      btn.classList.toggle('selected', on);
+      btn.setAttribute('aria-pressed', on);
+    });
+  }
+
+  function renderPresets() {
+    const host = $('#presetGrid');
+    if (!host) return;
+    host.innerHTML = PRESETS.map(p => {
+      const sch = M3.scheme(p.seed, p.variant, p.mode === 'dark');
+      return `<button type="button" class="preset-card ripple" data-preset="${esc(p.id)}">
+        <div class="preset-top">
+          <span class="preset-swatches" style="background:${sch.surfaceContainerHigh}">
+            <span style="background:${sch.primary}"></span>
+            <span style="background:${sch.tertiary}"></span>
+            <span style="background:${sch.secondaryContainer}"></span>
+          </span>
+          <span class="icon preset-ic">${esc(p.icon)}</span>
+        </div>
+        <div class="preset-name">${esc(p.name)}</div>
+        <div class="preset-meta">
+          <span class="preset-tag">${esc(p.tag)}</span>
+          <span class="icon preset-mode" title="${p.mode === 'light' ? 'Light theme' : 'Dark theme'}">${p.mode === 'light' ? 'light_mode' : 'dark_mode'}</span>
+        </div>
+      </button>`;
+    }).join('');
+    syncPresetSelection();
+  }
+
+  function applyPreset(id) {
+    const p = PRESETS.find(x => x.id === id);
+    if (!p) return;
+    const keepColor = Boolean($('#presetKeepColor') && $('#presetKeepColor').checked);
+
+    state.style.renderer = 'pixel';
+    state.style.layout = p.layout;
+    state.style.bentoLayout = p.bentoLayout || '';
+    state.style.surface = p.surface;
+    state.style.digits = p.digits;
+    state.style.frame = p.frame;
+    state.style.animate = p.animate;
+    if (!keepColor) {
+      state.style.seed = p.seed;
+      state.style.variant = p.variant;
+      state.style.mode = p.mode;
+      state.style.assetMode = p.assetMode;
+      state.style.fromAvatar = false;
+    }
+
+    state.header.heroStyle = p.heroStyle;
+    state.header.avatarShape = p.avatarShape;
+    state.header.avatarBorder = p.avatarBorder;
+    state.header.rankShape = p.rankShape;
+    state.header.rankStyle = p.rankStyle;
+    state.stats.style = p.statsStyle;
+    state.stats.langsStyle = p.langsStyle;
+    state.about.bullet = p.aboutBullet;
+    state.skills.style = p.skillsStyle;
+    state.skills.shape = p.skillsShape;
+    state.socials.colorMode = p.socialsColor;
+    state.socials.compact = p.socialsCompact;
+    if (state.specs) {
+      state.specs.style = p.specsStyle;
+      if (p.enableSpecs && Array.isArray(state.specs.items) && state.specs.items.length) {
+        state.specs.enabled = true;
+      }
+    }
+
+    applyTheme();
+    syncInputs();
+    syncPresetSelection();
+    save();
+    renderOutput(true);
+    snackbar(`Applied ${p.name}${keepColor ? ' (kept your color)' : ''}`, 'auto_awesome');
+  }
+
+  function bindPresets() {
+    const host = $('#presetGrid');
+    if (host) {
+      host.addEventListener('click', e => {
+        const btn = e.target.closest('[data-preset]');
+        if (btn) applyPreset(btn.dataset.preset);
+      });
+    }
+    const keep = $('#presetKeepColor');
+    if (keep) keep.addEventListener('change', syncPresetSelection);
+  }
+
+  /* ---------------- Quick Settings / Rice Specs ---------------- */
+  const SPEC_ICON_MAP = Object.fromEntries(SPEC_ICONS.map(([k, , mat]) => [k, mat]));
+
+  function ensureSpecIds() {
+    if (!state.specs) state.specs = clone(DEFAULTS.specs);
+    if (!Array.isArray(state.specs.items)) state.specs.items = clone(DEFAULTS.specs.items);
+    state.specs.items.forEach((it, i) => {
+      if (!it.id) it.id = 'sp' + (i + 1) + '_' + Math.random().toString(36).slice(2, 5);
+    });
+  }
+
+  function renderSpecs() {
+    ensureSpecIds();
+    const startersHost = $('#specStarters');
+    if (startersHost && !startersHost.childElementCount) {
+      startersHost.innerHTML = SPEC_STARTERS.map(st =>
+        `<button type="button" class="chip ripple" data-spec-starter="${esc(st.id)}"><span class="icon">${esc(st.icon)}</span>${esc(st.label)}</button>`).join('');
+    }
+    const list = state.specs.items;
+    const cnt = $('#specCount');
+    if (cnt) cnt.textContent = `${list.length}/6`;
+    const iconOpts = cur => SPEC_ICONS.map(([k, lbl]) => `<option value="${esc(k)}"${k === cur ? ' selected' : ''}>${esc(lbl)}</option>`).join('');
+
+    const host = $('#specList');
+    if (!host) return;
+    host.innerHTML = list.length
+      ? list.map(it => {
+        const matIcon = SPEC_ICON_MAP[it.icon] || 'auto_awesome';
+        return `<div class="spec-row${it.active ? ' is-active' : ''}" data-spec-id="${esc(it.id)}">
+          <button type="button" class="spec-accent-btn ripple${it.active ? ' active' : ''}" data-spec-toggle title="${it.active ? 'Active highlight ON (click to make tonal)' : 'Tonal tile (click to highlight)'}" aria-pressed="${Boolean(it.active)}">
+            <span class="icon">${esc(matIcon)}</span>
+          </button>
+          <label class="field field-select spec-f-icon"><span class="field-label">Icon</span><select data-spec-field="icon">${iconOpts(it.icon || 'sparkle')}</select></label>
+          <label class="field spec-f-label"><span class="field-label">Label</span><input data-spec-field="label" value="${esc(it.label || '')}" placeholder="OS" maxlength="24"></label>
+          <label class="field spec-f-val"><span class="field-label">Value</span><input data-spec-field="value" value="${esc(it.value || '')}" placeholder="Arch Linux" maxlength="36"></label>
+          <button type="button" class="icon-btn ripple" data-spec-del title="Remove tile"><span class="icon">delete</span></button>
+        </div>`;
+      }).join('')
+      : '<p class="empty"><span class="icon">tune</span>No setup tiles yet — pick a starter template above or add one.</p>';
+    const addBtn = $('#specAddBtn');
+    if (addBtn) addBtn.disabled = list.length >= 6;
+  }
+
+  function bindSpecs() {
+    const starters = $('#specStarters');
+    if (starters) {
+      starters.addEventListener('click', e => {
+        const btn = e.target.closest('[data-spec-starter]');
+        if (!btn) return;
+        const st = SPEC_STARTERS.find(x => x.id === btn.dataset.specStarter);
+        if (!st) return;
+        state.specs.enabled = true;
+        state.specs.title = st.title;
+        state.specs.items = st.items.map((it, i) => ({ ...it, id: 'sp' + Date.now().toString(36) + i }));
+        syncInputs();
+        renderSpecs();
+        save();
+        renderOutput(true);
+        snackbar(`Loaded ${st.label} tiles`, 'tune');
+      });
+    }
+    const addBtn = $('#specAddBtn');
+    if (addBtn) {
+      addBtn.addEventListener('click', () => {
+        ensureSpecIds();
+        if (state.specs.items.length >= 6) return snackbar('You can add up to 6 tiles', 'block');
+        const samples = [
+          { icon: 'cpu', label: 'CPU', value: 'Ryzen 7', active: false },
+          { icon: 'keyboard', label: 'Keyboard', value: 'Keychron 75%', active: false },
+          { icon: 'music', label: 'Audio', value: 'Lo-fi', active: true },
+          { icon: 'coffee', label: 'Fuel', value: 'Espresso', active: false },
+        ];
+        const pick = samples[state.specs.items.length % samples.length];
+        state.specs.items.push({ id: 'sp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ...pick });
+        renderSpecs();
+        save();
+        renderOutput(true);
+      });
+    }
+    const host = $('#specList');
+    if (!host) return;
+    const findSpec = el => {
+      const row = el.closest('[data-spec-id]');
+      if (!row) return null;
+      const idx = state.specs.items.findIndex(x => x.id === row.dataset.specId);
+      return idx >= 0 ? { row, idx, item: state.specs.items[idx] } : null;
+    };
+    const updateSpecField = e => {
+      const el = e.target;
+      if (!el.matches || !el.matches('[data-spec-field]')) return;
+      const hit = findSpec(el);
+      if (!hit) return;
+      hit.item[el.dataset.specField] = el.value;
+      if (el.dataset.specField === 'icon') {
+        const icEl = $('.spec-accent-btn .icon', hit.row);
+        if (icEl) icEl.textContent = SPEC_ICON_MAP[el.value] || 'auto_awesome';
+      }
+      save();
+      renderOutput();
+    };
+    host.addEventListener('input', updateSpecField);
+    host.addEventListener('change', updateSpecField);
+    host.addEventListener('click', e => {
+      const tog = e.target.closest('[data-spec-toggle]');
+      if (tog) {
+        const hit = findSpec(tog);
+        if (!hit) return;
+        hit.item.active = !hit.item.active;
+        tog.classList.toggle('active', hit.item.active);
+        tog.setAttribute('aria-pressed', hit.item.active);
+        tog.title = hit.item.active ? 'Active highlight ON (click to make tonal)' : 'Tonal tile (click to highlight)';
+        hit.row.classList.toggle('is-active', hit.item.active);
+        save();
+        renderOutput();
+        return;
+      }
+      const del = e.target.closest('[data-spec-del]');
+      if (del) {
+        const hit = findSpec(del);
+        if (!hit) return;
+        state.specs.items.splice(hit.idx, 1);
+        renderSpecs();
+        save();
+        renderOutput(true);
+      }
+    });
   }
 
   /* ---------------- framed custom images ---------------- */
@@ -2175,6 +2439,10 @@
     buildNav();
     applyTheme();
     syncInputs();
+    renderPresets();
+    bindPresets();
+    renderSpecs();
+    bindSpecs();
     bindProfileAvatar();
     renderImages();
     bindImages();
