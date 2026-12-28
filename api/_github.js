@@ -428,7 +428,7 @@ async function fetchExternalImageDataUri(rawUrl) {
   for (let hop = 0; hop < 3; hop++) {
     res = await timedFetch(cur, {
       redirect: 'manual',
-      headers: { 'User-Agent': 'readyou-svg/2.0', Accept: 'image/png,image/jpeg,image/webp,image/gif,*/*;q=0.5' },
+      headers: { 'User-Agent': 'readyou-svg/2.0', Accept: 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml,*/*;q=0.5' },
     }, 6000);
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get('location');
@@ -440,14 +440,24 @@ async function fetchExternalImageDataUri(rawUrl) {
   }
   if (!res || !res.ok) throw Object.assign(new Error(`Image fetch failed (${res ? res.status : 'timeout'}).`), { status: 400 });
   const ct = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-  if (!/^image\/(png|jpeg|jpg|webp|gif)$/.test(ct)) {
-    throw Object.assign(new Error('URL must return a PNG, JPEG, WebP, or GIF image.'), { status: 400 });
+  const isSvg = ct === 'image/svg+xml' || (ct === 'text/plain' && /\.svg(?:$|\?)/i.test(cur));
+  if (!isSvg && !/^image\/(png|jpeg|jpg|webp|gif)$/.test(ct)) {
+    throw Object.assign(new Error('URL must return a PNG, JPEG, WebP, GIF, or READYOU avatar SVG.'), { status: 400 });
   }
   const declared = Number(res.headers.get('content-length') || 0);
   if (declared > EXT_IMAGE_MAX_BYTES) throw Object.assign(new Error('Image is too large (max 1.5 MB).'), { status: 400 });
   const buf = Buffer.from(await res.arrayBuffer());
   if (!buf.length || buf.length > EXT_IMAGE_MAX_BYTES) throw Object.assign(new Error('Image is too large (max 1.5 MB).'), { status: 400 });
-  const uri = `data:${ct};base64,${buf.toString('base64')}`;
+  let uri;
+  if (isSvg) {
+    // Extract embedded raster photo from an uploaded READYOU avatar.svg (never executes/inlines untrusted SVG)
+    const text = buf.toString('utf8');
+    const m = text.match(/\bhref="(data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+)"/i);
+    if (!m || !m[1]) throw Object.assign(new Error('SVG does not contain an embedded raster photo.'), { status: 400 });
+    uri = m[1];
+  } else {
+    uri = `data:${ct};base64,${buf.toString('base64')}`;
+  }
   if (buf.length <= 400 * 1024) cacheSet(key, uri, 60 * 60 * 1000);
   return uri;
 }

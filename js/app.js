@@ -1283,7 +1283,7 @@
       } else if (customAvatarState === 'error') {
         tag.innerHTML = `<span class="icon">error</span>${esc(customAvatarError || 'Could not load image')}`;
       } else if (customAvatarMode === 'file' && customAvatarDataUri) {
-        tag.innerHTML = '<span class="icon">folder</span>Local file · upload downloaded SVG to ./assets/ or paste https:// URL';
+        tag.innerHTML = '<span class="icon">folder</span>Local file · export avatar.svg (photo + animation only) → upload to ./assets/avatar.svg';
       } else if (url) {
         tag.innerHTML = '<span class="icon">cloud_done</span>Live via Vercel';
       } else {
@@ -1412,7 +1412,7 @@
           if (state.style.fromAvatar) extractSeedFromDataUri(customAvatarDataUri, true);
           save();
           renderOutput(true);
-          snackbar('Custom profile photo loaded — click Download SVG to save', 'check_circle');
+          snackbar('Custom profile photo loaded — click Download avatar.svg to save photo + animation', 'check_circle');
         } catch (err) {
           snackbar(err.message, 'error');
         } finally {
@@ -1453,47 +1453,28 @@
     if (dlBtn) {
       dlBtn.addEventListener('click', () => {
         const mode = effectivePreviewMode();
-        const { rows } = Gen.pixelSpecs(state, assetScheme, genRuntime());
-        const findProfileItem = () => {
-          for (const row of rows) {
-            if (row.kind === 'single' && (row.item.widget === 'hero' || row.item.widget === 'bento')) {
-              if (row.item.widget === 'hero' || row.item.localKind === 'profile') return row.item;
-            }
-            if (row.kind === 'mixed') {
-              for (const cell of row.cells) {
-                if (cell.id === 'hero' && cell.item) return cell.item;
-              }
-            }
-          }
-          return null;
-        };
-        const target = findProfileItem() || {
-          widget: 'hero',
-          localFile: 'profile.svg',
-          params: {
-            seed: state.style.seed.replace('#', ''),
-            v: { tonalSpot: 'ts', vibrant: 'vb', expressive: 'ex', fidelity: 'fd', monochrome: 'mo' }[state.style.variant] || 'ts',
-            sf: state.style.surface,
-            dg: state.style.digits,
-            anim: state.style.animate === false ? '0' : undefined,
-            av: state.header.avatarShape,
-            avFit: state.header.avatarFit,
-            avBd: state.header.avatarBorder,
-            avX: state.header.avatarX || undefined,
-            avY: state.header.avatarY || undefined,
-            avZ: state.header.avatarZoom && state.header.avatarZoom !== 100 ? state.header.avatarZoom : undefined,
-            hs: state.header.heroStyle,
-            name: state.name || undefined,
-            bio: state.header.bio || undefined,
-          },
-        };
-        const filename = target.localFile || (target.widget === 'bento' ? 'bento.svg' : 'profile.svg');
-        const svg = renderPixelWidget(target, buildPreviewData(), mode);
+        // Export ONLY the framed avatar photo + shape + border + animation (not the whole bento/profile card)
+        const svg = Widgets.renderAvatar(activeProfileAvatarUri(), {
+          seed: state.style.seed,
+          variant: state.style.variant,
+          surface: state.style.surface,
+          mode,
+          anim: state.style.animate !== false,
+          avatarShape: state.header.avatarShape,
+          avatarFit: state.header.avatarFit,
+          avatarBorder: state.header.avatarBorder,
+          avatarX: state.header.avatarX || 0,
+          avatarY: state.header.avatarY || 0,
+          avatarZoom: state.header.avatarZoom || 100,
+          name: state.name || state.username || 'Avatar',
+          title: `${state.name || state.username || 'Profile'} avatar`,
+        });
+        const filename = 'avatar.svg';
         const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
         const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: filename });
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-        snackbar(`Saved ${filename}`, 'download_done');
+        snackbar(`Saved ${filename} (avatar photo & animation only)`, 'download_done');
       });
     }
   }

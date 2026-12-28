@@ -69,8 +69,9 @@
     const avZ = avZNum !== 100 ? String(avZNum) : undefined;
     const isCustomAvatar = s.header.avatarSource === 'custom';
     const customAvatarUrl = isCustomAvatar ? (s.header.avatarUrl || '').trim() : '';
-    const avSrc = customAvatarUrl || undefined;
     const isLocalAvatarOnly = Boolean(isCustomAvatar && !customAvatarUrl && runtime && runtime.hasLocalAvatar);
+    // Keep all cards live via Vercel! If a local custom photo was picked, point avSrc to the uploaded ./assets/avatar.svg in the profile repo
+    const avSrc = customAvatarUrl || (isLocalAvatarOnly ? `https://raw.githubusercontent.com/${enc(u)}/${enc(u)}/HEAD/assets/avatar.svg` : undefined);
     const rk = s.header.rankShape && s.header.rankShape !== 'cookie' ? s.header.rankShape : undefined;
     const rs = s.header.rankStyle && s.header.rankStyle !== 'dial' ? (s.header.rankStyle === 'capsule' ? 'meter' : s.header.rankStyle) : undefined;
     const hs = s.header.heroStyle && s.header.heroStyle !== 'card' ? s.header.heroStyle : undefined;
@@ -211,7 +212,7 @@
         case 'hero':
           return {
             widget: 'hero', alt: `${ctx.name} header`, width: widthAttr,
-            isLocalOnly: isLocalAvatarOnly, localFile: 'profile.svg', localKind: 'profile',
+            hasLocalAvatarNote: isLocalAvatarOnly, localFile: 'avatar.svg', localKind: 'profile',
             params: { ...baseParams, u, av, avSrc, avFit, avBd, avX, avY, avZ, hs, os, name: nameParam, bio: bioParam, cw: w !== 840 ? w : undefined, ch: h !== (w > 620 ? 210 : 224) ? h : undefined },
           };
         case 'side':
@@ -298,7 +299,7 @@
         kind: 'single',
         item: {
           widget: 'bento', alt: `${ctx.name}'s Material You GitHub bento`, width: '100%',
-          isLocalOnly: hasHero && isLocalAvatarOnly, localFile: 'bento.svg', localKind: hasHero ? 'profile' : undefined,
+          hasLocalAvatarNote: hasHero && isLocalAvatarOnly, localFile: 'avatar.svg', localKind: hasHero ? 'profile' : undefined,
           params: {
             ...baseParams, u, frame, av, rk, rs: has('side') ? rs : undefined, hs, ss, ls, bl, os,
             avSrc: hasHero ? avSrc : undefined,
@@ -361,7 +362,7 @@
 
   function buildPixel(s, P, runtime = {}) {
     const base = resolveApiBase(s);
-    const { rows } = pixelSpecs(s, P, runtime);
+    const { rows, u } = pixelSpecs(s, P, runtime);
     const A = s.style.align === 'left' ? 'left' : 'center';
     const mode = s.style.assetMode || 'dark';
 
@@ -388,16 +389,16 @@
     const out = ['<!-- Generated with READYOU · Material 3 Expressive dynamic SVG widgets -->', ''];
     for (const row of rows) {
       if (row.kind === 'single') {
-        if (row.item.isLocalOnly && row.item.localKind === 'profile') {
-          out.push(`<!-- Local custom profile photo: click Download SVG in Header and upload to ./assets/${row.item.localFile} (or paste an https:// URL for live updates) -->`);
+        if (row.item.hasLocalAvatarNote) {
+          out.push(`<!-- Custom profile photo: click Download avatar.svg in Header (photo & animation only) and upload it to ./assets/avatar.svg in your ${u}/${u} repo — all cards stay live via Vercel! -->`);
         }
         out.push(`<p align="${A}">`, `  ${imgTag(row.item)}`, '</p>', '');
       } else if (row.kind === 'visitor') {
         out.push(`<p align="${A}">`, `  ${imgTag(row.item)}`, '</p>', '');
       } else if (row.kind === 'mixed') {
         const allItems = row.cells.flatMap(c => c.items);
-        if (allItems.some(it => it.isLocalOnly && it.localKind === 'profile')) {
-          out.push('<!-- Local custom profile photo: click Download SVG in Header and upload to ./assets/profile.svg (or paste an https:// URL for live updates) -->');
+        if (allItems.some(it => it.hasLocalAvatarNote)) {
+          out.push(`<!-- Custom profile photo: click Download avatar.svg in Header (photo & animation only) and upload it to ./assets/avatar.svg in your ${u}/${u} repo — all cards stay live via Vercel! -->`);
         }
         if (allItems.some(it => it.isLocalOnly && it.widget === 'image')) {
           out.push('<!-- Local framed image(s): click Download SVG in the editor and upload to ./assets/ in your repo -->');

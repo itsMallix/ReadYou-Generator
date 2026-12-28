@@ -405,11 +405,10 @@
   }
 
   function quoteMark(x, y, scale, fill, close = false) {
+    // Seamless single-path typographic curly double quotes (“ / ”) — Material 3 rounded style
+    const d = 'M0.4,-9.6 C4.1,-9.6 6.4,-6.8 6.4,-2.4 C6.4,3.4 2.7,8.4 -3.1,10.6 C-4.1,11.0 -5.1,10.2 -4.9,9.1 C-4.8,8.4 -4.2,7.9 -3.4,7.5 C-0.6,6.0 1.0,3.8 1.4,1.3 C0.9,1.5 0.3,1.6 -0.3,1.6 C-3.6,1.6 -6.0,-0.8 -6.0,-4.0 C-6.0,-7.2 -3.3,-9.6 0.4,-9.6 Z';
     const flip = close ? ` scale(${scale})` : ` scale(${-scale},${-scale})`;
-    return `<g transform="translate(${x},${y})${flip}" fill="${fill}">
-      <circle cx="-10" cy="-6" r="6"/><path d="M-4,-6 C-4,2 -8,6 -14,8 L-12,11 C-4,8 1,2 1,-6 Z"/>
-      <circle cx="8" cy="-6" r="6"/><path d="M14,-6 C14,2 10,6 4,8 L6,11 C14,8 19,2 19,-6 Z"/>
-    </g>`;
+    return `<g transform="translate(${x},${y})${flip}" fill="${fill}"><path d="${d}" transform="translate(-8.2,0)"/><path d="${d}" transform="translate(8.2,0)"/></g>`;
   }
 
   /* ---------------- Display numerals: round / tall / dots (5x7 matrix) ---------------- */
@@ -2517,6 +2516,49 @@
     return wrapSvg(w, h, caption || 'Framed image', out.join(''), { anim, P });
   }
 
+  /** Standalone animated profile avatar SVG (photo + M3 shape + border + spin animation ONLY — no card). */
+  function renderAvatar(imageDataUri, opts = {}) {
+    const { P, anim } = themeFrom(opts);
+    const uri = safeDataUri(imageDataUri);
+    const avShape = normShape(opts.avatarShape || opts.shape, 'hexagon');
+    const avBorder = ['ring', 'double', 'none'].includes(opts.avatarBorder || opts.border)
+      ? (opts.avatarBorder || opts.border)
+      : 'ring';
+    const avImgOpts = {
+      fit: opts.avatarFit || opts.fit,
+      posX: opts.avatarX ?? opts.posX,
+      posY: opts.avatarY ?? opts.posY,
+      zoom: opts.avatarZoom ?? opts.zoom,
+    };
+    const size = clamp(Number(opts.w || opts.size) || 240, 96, 480);
+    const cx = size / 2, cy = size / 2;
+    const pad = avShape === 'pill' ? 28 : (avBorder === 'ring' ? 14 : avBorder === 'double' ? 16 : 8);
+    const ar = size / 2 - pad;
+    const imgW = avShape === 'pill' ? ar * 2.36 : ar * 2;
+    const spin = anim && avBorder === 'ring' && SPIN_SHAPES.has(avShape) ? ' class="spin-slow"' : '';
+    const id = uid(`av-${avShape}-${avBorder}-${size}-${P.a1}`);
+    const rawName = opts.name || opts.u || 'U';
+    const initial = esc((String(rawName).trim()[0] || 'U').toUpperCase());
+
+    const borderSvg = avBorder === 'ring'
+      ? shapeEl(avShape, ar + 7, P.a1, spin)
+      : avBorder === 'double'
+        ? `<g transform="translate(7,7)">${shapeEl(avShape, ar, P.a1, 'opacity="0.58"')}</g>`
+        : '';
+
+    const body = [
+      `<defs><clipPath id="${id}-av">${shapeEl(avShape, ar, '#fff')}</clipPath></defs>`,
+      `<g transform="translate(${cx},${cy})">`,
+      borderSvg,
+      shapeEl(avShape, ar, P.cardAlt),
+      uri
+        ? `<g clip-path="url(#${id}-av)">${drawFramedImage(uri, imgW, ar * 2, avImgOpts)}</g>`
+        : `<text y="${(ar * 0.34).toFixed(1)}" text-anchor="middle" font-family="${FONT_DISP}" font-size="${Math.round(ar * 0.92)}" font-weight="800" fill="${P.a1}">${initial}</text>`,
+      '</g>',
+    ].join('');
+    return wrapSvg(size, size, opts.title || 'Profile avatar', body, { anim, P });
+  }
+
   function renderError(message, opts = {}) {
     const { P } = themeFrom(opts);
     const w = 480, h = 116;
@@ -2533,7 +2575,7 @@
   const api = {
     renderBento, renderTile, renderHero, renderStats, renderLangs, renderStreak,
     renderQuote, renderAbout, renderSpecs, renderStack, renderRepo, renderSocial,
-    renderViews, renderFooter, renderImage, renderError,
+    renderViews, renderFooter, renderImage, renderAvatar, renderError,
     parseSpecsItems, serializeSpecsItems,
     BENTO_IDS, FULL_IDS, DEFAULT_BENTO, DEFAULT_FULL,
     parseBentoLayout, serializeBentoLayout, parseFullLayout, serializeFullLayout,

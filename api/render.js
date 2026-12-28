@@ -108,6 +108,31 @@ module.exports = async function handler(req, res) {
       }
       return sendSvg(res, Widgets.renderImage('', imgOpts), 200, CACHE_ERR);
     }
+    if (widget === 'avatar') {
+      const src = cap((q.avSrc || q.src || '').trim(), 2048);
+      const u = (q.u || q.username || '').trim();
+      const avOpts = {
+        ...theme,
+        u,
+        name: cap(q.name, 64),
+        avatarShape: cap(q.av || q.shape || q.avatarShape, 16),
+        avatarBorder: cap(q.avBd || q.bd || q.avatarBorder, 12),
+        avatarFit: cap(q.avFit || q.fit || q.avatarFit, 12),
+        avatarX: cap(q.avX ?? q.ix ?? q.posX, 6),
+        avatarY: cap(q.avY ?? q.iy ?? q.posY, 6),
+        avatarZoom: cap(q.avZ ?? q.iz ?? q.zoom, 6),
+        w: cap(q.width || q.cw || q.sz, 6),
+      };
+      if (src) {
+        const dataUri = await fetchExternalImageDataUri(src);
+        return sendSvg(res, Widgets.renderAvatar(dataUri, avOpts), 200, CACHE_IMAGE);
+      }
+      if (validUser(u)) {
+        const userData = await getUserData(u, { includeAvatar: true, avatarSize: 320 });
+        return sendSvg(res, Widgets.renderAvatar(userData.avatarDataUri || '', { ...avOpts, name: avOpts.name || userData.name || u }), 200, CACHE_OK);
+      }
+      return sendSvg(res, Widgets.renderAvatar('', avOpts), 200, CACHE_ERR);
+    }
     if (widget === 'stack') {
       const skillStr = cap(q.skills, 400) || '';
       const ids = skillStr.split(',').map(s => s.trim()).filter(Boolean);
